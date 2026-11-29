@@ -1,11 +1,18 @@
-import type { ReactNode } from "react";
+import { useLayoutEffect, useRef, type ReactNode } from "react";
 import { useNowMinute } from "../hooks/useNowMinute";
 import { useRenderedAppearance } from "../hooks/useTheme";
 import { readDaycrewSkyMinuteOverride, resolveDaycrewSky } from "../lib/daycrewSky";
 import { WindowControlsBackdropContext } from "../lib/windowControlsOverlay";
 import "./daycrewWorkspace.css";
-import "./daycrewSkyAdaptive.css";
 import { MobileNavigation } from "./mobile/MobileNavigation";
+
+const SHELL_SKY_TOKEN_KEYS = [
+  "--sky-accent-hover",
+  "--sky-accent-active",
+  "--sky-accent-selected",
+  "--sky-accent-border",
+  "--sky-focus-ring",
+] as const;
 
 export function DaycrewWorkspace({
   children,
@@ -20,30 +27,39 @@ export function DaycrewWorkspace({
   const clockMinute = local.getHours() * 60 + local.getMinutes();
   const minute = readDaycrewSkyMinuteOverride() ?? clockMinute;
   const sky = resolveDaycrewSky(minute, appearance);
+  const workspaceRef = useRef<HTMLDivElement>(null);
 
-  const attachWorkspaceRef = (node: HTMLDivElement | null) => {
-    const shell = node?.closest<HTMLElement>("[data-daycrew-shell]");
+  const hover = sky.tokens["--sky-accent-hover"];
+  const active = sky.tokens["--sky-accent-active"];
+  const selected = sky.tokens["--sky-accent-selected"];
+  const border = sky.tokens["--sky-accent-border"];
+  const focusRing = sky.tokens["--sky-glass-focus-ring"];
+
+  // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- Propagate sky accent tokens to the outer shell ancestor without removing and re-applying them on every render.
+  useLayoutEffect(() => {
+    const shell = workspaceRef.current?.closest<HTMLElement>("[data-daycrew-shell]");
     if (!shell) return;
-    const railTokens = {
-      "--sky-accent-hover": sky.tokens["--sky-accent-hover"],
-      "--sky-accent-active": sky.tokens["--sky-accent-active"],
-      "--sky-accent-selected": sky.tokens["--sky-accent-selected"],
-      "--sky-accent-border": sky.tokens["--sky-accent-border"],
-      "--sky-focus-ring": sky.tokens["--sky-glass-focus-ring"],
-    };
-    for (const [property, value] of Object.entries(railTokens)) {
-      shell.style.setProperty(property, value);
-    }
+    shell.style.setProperty("--sky-accent-hover", hover);
+    shell.style.setProperty("--sky-accent-active", active);
+    shell.style.setProperty("--sky-accent-selected", selected);
+    shell.style.setProperty("--sky-accent-border", border);
+    shell.style.setProperty("--sky-focus-ring", focusRing);
+  }, [hover, active, selected, border, focusRing]);
+
+  // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- Clean up shell CSS custom properties only when DaycrewWorkspace unmounts.
+  useLayoutEffect(() => {
+    const shell = workspaceRef.current?.closest<HTMLElement>("[data-daycrew-shell]");
+    if (!shell) return;
     return () => {
-      for (const property of Object.keys(railTokens)) {
+      for (const property of SHELL_SKY_TOKEN_KEYS) {
         shell.style.removeProperty(property);
       }
     };
-  };
+  }, []);
 
   return (
     <div
-      ref={attachWorkspaceRef}
+      ref={workspaceRef}
       data-slot="daycrew-workspace"
       data-sky-phase={sky.phase}
       data-sky-polarity={sky.polarity}

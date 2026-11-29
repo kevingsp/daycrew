@@ -1,24 +1,21 @@
-const { execFileSync } = require("node:child_process");
 const { createHash } = require("node:crypto");
 const fs = require("node:fs");
 const path = require("node:path");
-
-function git(cwd, args, env = {}) {
-  return execFileSync("git", ["-c", "core.longpaths=true", ...args], {
-    cwd,
-    env: { ...process.env, GIT_TERMINAL_PROMPT: "0", ...env },
-    encoding: "utf8",
-    maxBuffer: 8 * 1024 * 1024,
-    stdio: ["ignore", "pipe", "pipe"],
-    timeout: 60_000,
-  }).trim();
-}
+const { git, isPrivateFile } = require("./daycrew-common.cjs");
 
 function directory(cwd) {
   return path.join(
-    git(cwd, ["rev-parse", "--path-format=absolute", "--git-common-dir"]),
+    git(cwd, ["rev-parse", "--path-format=absolute", "--git-common-dir"], { timeout: 60_000 }),
     "daycrew-backups",
   );
+}
+
+function readJsonSafe(file) {
+  try {
+    return JSON.parse(fs.readFileSync(file, "utf8"));
+  } catch {
+    return null;
+  }
 }
 
 function backupStatuses(cwd) {
@@ -27,20 +24,19 @@ function backupStatuses(cwd) {
   return fs
     .readdirSync(dir)
     .filter((name) => name.endsWith(".json"))
-    .map((name) => JSON.parse(fs.readFileSync(path.join(dir, name), "utf8")));
+    .map((name) => readJsonSafe(path.join(dir, name)))
+    .filter(Boolean);
 }
 
 function backup(cwd, { threadId, title = "Daycrew changes", runId } = {}) {
   if (!threadId) throw new Error("A chat ID is required for an automatic backup.");
-  if (git(cwd, ["diff", "--name-only", "--diff-filter=U"]))
+  if (git(cwd, ["diff", "--name-only", "--diff-filter=U"], { timeout: 60_000 }))
     throw new Error("Resolve merge conflicts before backing up source. Your edits are preserved.");
   const dir = directory(cwd);
   fs.mkdirSync(dir, { recursive: true });
   const key = createHash("sha256").update(threadId).digest("hex").slice(0, 12);
   const statusPath = path.join(dir, `${key}.json`);
-  const previous = fs.existsSync(statusPath)
-    ? JSON.parse(fs.readFileSync(statusPath, "utf8"))
-    : null;
+  const previous = fs.existsSync(statusPath) ? readJsonSafe(statusPath) : null;
   const area =
     /\b(ui|backend|windows|macos|mobile|docs|tooling)\b/i.exec(title)?.[1].toLowerCase() ||
     "feature";
@@ -53,54 +49,72 @@ function backup(cwd, { threadId, title = "Daycrew changes", runId } = {}) {
       .replace(/-$/, "") || "changes";
   const branch = previous?.branch || `codex/backup-${area}-${slug}-${key.slice(0, 6)}`;
   const ref = `refs/heads/${branch}`;
-  const head = git(cwd, ["rev-parse", "HEAD"]);
+  const head = git(cwd, ["rev-parse", "HEAD"], { timeout: 60_000 });
   const indexDir = fs.mkdtempSync(path.join(dir, "index-"));
   const indexPath = path.join(indexDir, "index");
   const env = { GIT_INDEX_FILE: indexPath };
   let tree;
   try {
-    git(cwd, ["read-tree", "HEAD"], env);
-    git(cwd, ["add", "--all", "--", "."], env);
+    git(cwd, ["read-tree", "HEAD"], { env, timeout: 60_000 });
+    git(cwd, ["add", "--all", "--", "."], { env, timeout: 60_000 });
     // The private index starts at HEAD, never at the user's partially staged edits.
-    const files = git(cwd, ["ls-files", "-z"], env).split("\0").filter(Boolean);
-    const privateFiles = files.filter(
-      (file) =>
-        file.split("/").some((part) => part === ".daycrew-dev" || part === ".t3") ||
-        (path.posix.basename(file) !== ".env.example" &&
-          /^\.env(?:\.|$)/.test(path.posix.basename(file))),
-    );
-    for (const file of privateFiles) git(cwd, ["update-index", "--force-remove", "--", file], env);
-    tree = git(cwd, ["write-tree"], env);
+    const files = git(cwd, ["ls-files", "-z"], { env, timeout: 60_000 })
+      .split("\0")
+      .filter(Boolean);
+    const privateFiles = files.filter(isPrivateFile);
+    if (privateFiles.length > 0) {
+      git(cwd, ["update-index", "--force-remove", "-z", "--stdin"], {
+        env,
+        input: `${privateFiles.join("\0")}\0`,
+        timeout: 60_000,
+      });
+    }
+    tree = git(cwd, ["write-tree"], { env, timeout: 60_000 });
   } finally {
-    for (const name of ["index", "index.lock"])
-      fs.rmSync(path.join(indexDir, name), { force: true });
-    fs.rmdirSync(indexDir);
+    try {
+      fs.rmSync(indexDir, { recursive: true, force: true });
+    } catch {
+      // Never mask the primary backup error with a transient temp cleanup failure.
+    }
   }
   let parent;
   try {
-    parent = git(cwd, ["rev-parse", "--verify", ref]);
+    parent = git(cwd, ["rev-parse", "--verify", ref], { timeout: 60_000 });
   } catch {
     parent = null;
   }
+  let aheadOfOriginMain = true;
+  try {
+    aheadOfOriginMain =
+      git(cwd, ["rev-list", "--count", "origin/main..HEAD"], { timeout: 60_000 }) !== "0";
+  } catch {
+    aheadOfOriginMain = true;
+  }
   if (
     !parent &&
-    tree === git(cwd, ["rev-parse", "HEAD^{tree}"]) &&
-    git(cwd, ["rev-list", "--count", "origin/main..HEAD"]) === "0"
+    tree === git(cwd, ["rev-parse", "HEAD^{tree}"], { timeout: 60_000 }) &&
+    !aheadOfOriginMain
   )
     return { noChanges: true };
-  const sameTree = parent && tree === git(cwd, ["rev-parse", `${parent}^{tree}`]);
+  const sameTree =
+    parent && tree === git(cwd, ["rev-parse", `${parent}^{tree}`], { timeout: 60_000 });
   const commit = sameTree
     ? parent
-    : git(cwd, [
-        "commit-tree",
-        tree,
-        "-p",
-        head,
-        ...(parent && parent !== head ? ["-p", parent] : []),
-        "-m",
-        `chore(backup): ${title.replace(/[\r\n]/g, " ").slice(0, 120)}\n\nDaycrew chat: ${threadId}\nRun: ${runId || "manual"}`,
-      ]);
-  if (!sameTree) git(cwd, ["update-ref", ref, commit, parent || "0".repeat(40)]);
+    : git(
+        cwd,
+        [
+          "commit-tree",
+          tree,
+          "-p",
+          head,
+          ...(parent && parent !== head ? ["-p", parent] : []),
+          "-m",
+          `chore(backup): ${title.replace(/[\r\n]/g, " ").slice(0, 120)}\n\nDaycrew chat: ${threadId}\nRun: ${runId || "manual"}`,
+        ],
+        { timeout: 60_000 },
+      );
+  if (!sameTree)
+    git(cwd, ["update-ref", ref, commit, parent || "0".repeat(40)], { timeout: 60_000 });
   const state = {
     threadId,
     title,
@@ -116,7 +130,7 @@ function backup(cwd, { threadId, title = "Daycrew changes", runId } = {}) {
   };
   writeStatus();
   // A failed upload leaves both a durable Git ref and a pending record for the next attempt.
-  git(cwd, ["push", "origin", `${commit}:${ref}`]);
+  git(cwd, ["push", "origin", `${commit}:${ref}`], { timeout: 60_000 });
   state.pending = false;
   writeStatus();
   return state;

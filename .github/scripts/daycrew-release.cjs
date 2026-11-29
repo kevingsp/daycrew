@@ -1,9 +1,8 @@
 const assert = require("node:assert/strict");
-const { execFileSync } = require("node:child_process");
-const { createHash } = require("node:crypto");
 const fs = require("node:fs");
 const os = require("node:os");
 const path = require("node:path");
+const { gh: runGh, sha256File } = require("./daycrew-common.cjs");
 
 const versionPattern = /^(\d+)\.(\d+)\.(\d+)-daycrew\.(\d+)$/;
 function parseVersion(version) {
@@ -56,9 +55,6 @@ function planRelease({ version, sha, ref, releases }) {
   );
   return { version, sha, previousVersion, previousSha256: installer.digest.slice(7) };
 }
-function hash(file) {
-  return createHash("sha256").update(fs.readFileSync(file)).digest("hex");
-}
 function verifyArtifacts(root, plan) {
   const files = [];
   function walk(dir) {
@@ -81,7 +77,7 @@ function verifyArtifacts(root, plan) {
     const [expected, filename] = fs.readFileSync(checksum, "utf8").trim().split(/\s+/);
     assert.match(expected, /^[a-f0-9]{64}$/);
     assert.equal(filename?.replace(/^\*/, ""), name, "Checksum filename mismatch");
-    assert.equal(hash(file), expected, `Installer checksum mismatch: ${name}`);
+    assert.equal(sha256File(file), expected, `Installer checksum mismatch: ${name}`);
     return { name, file, checksum, sha256: expected };
   });
   const reportFile = find("verification.json");
@@ -104,7 +100,7 @@ function verifyArtifacts(root, plan) {
   };
 }
 function gh(...args) {
-  return execFileSync("gh", args, { encoding: "utf8", maxBuffer: 8 * 1024 * 1024 }).trim();
+  return runGh(process.cwd(), args);
 }
 function repositoryReleases(repo) {
   return JSON.parse(gh("api", `repos/${repo}/releases?per_page=100`));
@@ -188,12 +184,16 @@ function publish() {
     gh("release", "edit", tag, "--repo", repo, "--draft=false", "--prerelease");
   }
   const downloaded = fs.mkdtempSync(path.join(os.tmpdir(), "daycrew-published-check-"));
-  gh("release", "download", tag, "--repo", repo, "--dir", downloaded);
-  const published = verifyArtifacts(downloaded, plan);
-  assert.deepEqual(
-    published.installers.map((i) => i.sha256),
-    artifacts.installers.map((i) => i.sha256),
-  );
+  try {
+    gh("release", "download", tag, "--repo", repo, "--dir", downloaded);
+    const published = verifyArtifacts(downloaded, plan);
+    assert.deepEqual(
+      published.installers.map((i) => i.sha256),
+      artifacts.installers.map((i) => i.sha256),
+    );
+  } finally {
+    fs.rmSync(downloaded, { recursive: true, force: true });
+  }
   const release = JSON.parse(
     gh("release", "view", tag, "--repo", repo, "--json", "isDraft,url,targetCommitish"),
   );

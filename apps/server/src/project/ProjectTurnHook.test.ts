@@ -9,12 +9,13 @@ import * as ProjectTurnHook from "./ProjectTurnHook.ts";
 import * as T3ProjectFileLoader from "./T3ProjectFileLoader.ts";
 
 it.effect.each([
-  ["enabled", true, false, 1],
-  ["disabled", false, false, 0],
-  ["restricted link", true, true, 0],
+  ["enabled", true, false, "full-access", 1],
+  ["disabled", false, false, "full-access", 0],
+  ["restricted link", true, true, "full-access", 0],
+  ["approval-required runtime mode", true, false, "approval-required", 0],
 ] as const)(
   "runs the configured host hook only for an authorized project: %s",
-  ([, enabled, fenced, expected]) => {
+  ([, enabled, fenced, runtimeMode, expected]) => {
     const calls: ProcessRunner.ProcessRunInput[] = [];
     const threadId = ThreadId.make("chat-one");
     const runId = RunId.make("turn-one");
@@ -26,6 +27,7 @@ it.effect.each([
               Effect.succeed({
                 id: threadId,
                 title: "[UI] Workspace",
+                runtimeMode,
                 ...(fenced ? { linkOrigin: { sessionId: "link", label: "Restricted" } } : {}),
               } as OrchestrationV2ThreadShell),
           }),

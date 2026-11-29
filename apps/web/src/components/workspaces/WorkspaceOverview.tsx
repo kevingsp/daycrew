@@ -1,4 +1,5 @@
 import { scopeProjectRef, scopeThreadRef } from "@t3tools/client-runtime/environment";
+import { threadKey } from "@t3tools/client-runtime/state/entities";
 import { Link } from "@tanstack/react-router";
 import { T, useGT } from "gt-react";
 import {
@@ -11,7 +12,7 @@ import {
   PlusIcon,
   TicketIcon,
 } from "lucide-react";
-import { useState } from "react";
+import { useRef, useState } from "react";
 
 import { openCommandPalette } from "../../commandPaletteBus";
 import { WorkspacePageHeader } from "../WorkspacePageHeader";
@@ -19,13 +20,17 @@ import { Button } from "../ui/button";
 import { PullRequestGlyph } from "../pullRequest/pullRequestIcons";
 import { Input } from "../ui/input";
 import { Menu, MenuItem, MenuPopup, MenuTrigger } from "../ui/menu";
-import { SidebarInset, SidebarTrigger } from "../ui/sidebar";
+import { Select, SelectItem, SelectPopup, SelectTrigger, SelectValue } from "../ui/select";
+import { SidebarInset } from "../ui/sidebar";
 import { toastManager } from "../ui/toast";
 import { WorkspaceResources } from "./WorkspaceResources";
 import {
   buildWorkspaceRows,
   filterWorkspaceRows,
+  groupWorkspaceRowsByStatus,
+  isSafeExternalUrl,
   workspaceProjectKey,
+  workspaceStatusColors,
   workspaceStatuses,
   type WorkspaceFilter,
   type WorkspaceRow,
@@ -38,19 +43,12 @@ import { workspaceAreaProps } from "../../lib/workspaceFocus";
 import { useRightPanelStore } from "../../rightPanelStore";
 import {
   useAllEnvironmentShellsBootstrapped,
+  useHiddenThreadKeys,
   useProjects,
   useQuietThreadShells,
 } from "../../state/entities";
 import { buildThreadRouteParams } from "../../threadRoutes";
 import { useOlderSettledShelf, useOlderSettledShelfGrowth } from "../../state/olderSettledShelf";
-
-const statusColors: Record<WorkspaceStatus, string> = {
-  attention: "bg-warning",
-  running: "bg-info",
-  review: "bg-success",
-  idle: "bg-muted-foreground/55",
-  done: "bg-muted-foreground/55",
-};
 
 function WorkspaceSessionRow({
   row,
@@ -69,12 +67,13 @@ function WorkspaceSessionRow({
     <li className="flex min-w-0 flex-wrap items-start gap-x-3 gap-y-2 px-4 py-3 sm:flex-nowrap">
       <span
         aria-hidden="true"
-        className={cn("mt-2 size-1.5 shrink-0 rounded-full", statusColors[status])}
+        className={cn("mt-2 size-1.5 shrink-0 rounded-full", workspaceStatusColors[status])}
       />
       <div className="min-w-0 flex-1">
         <Link
           to="/$environmentId/$threadId"
           params={params}
+          title={thread.title}
           className="block truncate rounded-sm text-sm font-medium outline-none hover:underline focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring"
         >
           {thread.title}
@@ -84,13 +83,18 @@ function WorkspaceSessionRow({
             <span className="truncate">{project.title}</span>
           </button>
           {thread.branch && (
-            <Link to="/$environmentId/$threadId" params={params} className={chip}>
+            <Link
+              to="/$environmentId/$threadId"
+              params={params}
+              title={thread.branch}
+              className={chip}
+            >
               <GitBranchIcon aria-hidden="true" className="size-3 shrink-0" />
               <span className="truncate">{thread.branch}</span>
             </Link>
           )}
           {thread.pullRequests
-            .filter((pr) => pr.source !== "stack-dismissed")
+            .filter((pr) => pr.source !== "stack-dismissed" && isSafeExternalUrl(pr.url))
             .map((pr) => (
               <a
                 key={`${pr.host}/${pr.repository}/${pr.number}`}
@@ -107,20 +111,22 @@ function WorkspaceSessionRow({
                 <ArrowUpRightIcon aria-hidden="true" className="size-3" />
               </a>
             ))}
-          {(thread.issues ?? []).map((issue) => (
-            <a
-              key={`${issue.tracker}/${issue.host}/${issue.scope}/${issue.key}`}
-              href={issue.url}
-              target="_blank"
-              rel="noopener noreferrer"
-              className={chip}
-              aria-label={`${issue.displayKey}: ${issue.title}`}
-            >
-              <TicketIcon aria-hidden="true" className="size-3 shrink-0" />
-              <span className="truncate">{issue.displayKey}</span>
-              <ArrowUpRightIcon aria-hidden="true" className="size-3 shrink-0" />
-            </a>
-          ))}
+          {(thread.issues ?? [])
+            .filter((issue) => isSafeExternalUrl(issue.url))
+            .map((issue) => (
+              <a
+                key={`${issue.tracker}/${issue.host}/${issue.scope}/${issue.key}`}
+                href={issue.url}
+                target="_blank"
+                rel="noopener noreferrer"
+                className={chip}
+                aria-label={`${issue.displayKey}: ${issue.title}`}
+              >
+                <TicketIcon aria-hidden="true" className="size-3 shrink-0" />
+                <span className="truncate">{issue.displayKey}</span>
+                <ArrowUpRightIcon aria-hidden="true" className="size-3 shrink-0" />
+              </a>
+            ))}
           {(thread.lineage.relationshipToParent === "subagent" ||
             thread.delegatedFrom !== null) && (
             <span className="text-xs text-muted-foreground">
@@ -159,6 +165,7 @@ export function WorkspaceOverview() {
   const gt = useGT();
   const projects = useProjects().filter((project) => project.archivedAt == null);
   const threads = useQuietThreadShells();
+  const hidden = useHiddenThreadKeys();
   const bootstrapped = useAllEnvironmentShellsBootstrapped();
   const newThread = useNewThreadHandler();
   const [projectKey, setProjectKey] = useState("");
@@ -166,6 +173,7 @@ export function WorkspaceOverview() {
   const [query, setQuery] = useState("");
   const [collapsed, setCollapsed] = useState<ReadonlySet<WorkspaceStatus>>(() => new Set(["done"]));
   const [openingDraft, setOpeningDraft] = useState(false);
+  const openingDraftLock = useRef(false);
   const [visibleDone, setVisibleDone] = useState(50);
   const selectedProject = projects.find((project) => workspaceProjectKey(project) === projectKey);
   const selectedProjectKey = selectedProject ? projectKey : "";
@@ -182,7 +190,10 @@ export function WorkspaceOverview() {
     expanded: (filter === "all" || filter === "done") && !collapsed.has("done"),
     visibleCount: visibleDone,
   });
-  const allRows = buildWorkspaceRows(threads, projects);
+  const visibleThreads = threads.filter(
+    (thread) => !hidden.has(threadKey(scopeThreadRef(thread.environmentId, thread.id))),
+  );
+  const allRows = buildWorkspaceRows(visibleThreads, projects);
   const scopeRows = filterWorkspaceRows(allRows, selectedProjectKey, "all", query);
   const scopedThreads = filterWorkspaceRows(allRows, selectedProjectKey, "all", "").map(
     (row) => row.thread,
@@ -213,7 +224,29 @@ export function WorkspaceOverview() {
     idle: gt("Idle"),
     done: gt("Done"),
   };
-  const rows = scopeRows.filter((row) => filter === "all" || row.status === filter);
+  const rows = filter === "all" ? scopeRows : scopeRows.filter((row) => row.status === filter);
+  const groupedRows = groupWorkspaceRowsByStatus(rows);
+
+  const projectTitleCounts = new Map<string, number>();
+  for (const project of projects) {
+    projectTitleCounts.set(project.title, (projectTitleCounts.get(project.title) ?? 0) + 1);
+  }
+  const projectLabel = (project: (typeof projects)[number]) =>
+    (projectTitleCounts.get(project.title) ?? 0) > 1
+      ? `${project.title} (${project.workspaceRoot})`
+      : project.title;
+  const projectItems = [
+    { value: "", label: gt("All projects") },
+    ...projects.map((project) => ({
+      value: workspaceProjectKey(project),
+      label: projectLabel(project),
+    })),
+  ];
+
+  function selectProject(nextKey: string) {
+    setProjectKey(nextKey);
+    setVisibleDone(50);
+  }
 
   function selectStatus(status: WorkspaceFilter) {
     setFilter(status);
@@ -222,13 +255,19 @@ export function WorkspaceOverview() {
   }
 
   async function openWorkspaceDraft(project: (typeof projects)[number]) {
+    if (openingDraftLock.current) return;
+    openingDraftLock.current = true;
     setOpeningDraft(true);
-    try {
-      await newThread(scopeProjectRef(project.environmentId, project.id), { envMode: "worktree" });
-    } catch {
+    const failed = await newThread(scopeProjectRef(project.environmentId, project.id), {
+      envMode: "worktree",
+    }).then(
+      () => false,
+      () => true,
+    );
+    openingDraftLock.current = false;
+    setOpeningDraft(false);
+    if (failed) {
       toastManager.add({ type: "error", title: gt("Couldn’t open the workspace draft") });
-    } finally {
-      setOpeningDraft(false);
     }
   }
 
@@ -237,14 +276,13 @@ export function WorkspaceOverview() {
       {...workspaceAreaProps("home", 1, gt("Workspaces"))}
       data-sky-surface="workspaces"
       role="main"
-      className="flex h-dvh min-h-0 min-w-0 flex-col overflow-hidden"
+      className="flex h-full min-h-0 min-w-0 flex-col overflow-hidden"
     >
       <WorkspacePageHeader
         electron={isElectron}
         data-workspace-topbar=""
         className="border-b border-border/50"
       >
-        <SidebarTrigger className="shrink-0 md:hidden" />
         <LayoutGridIcon aria-hidden="true" className="size-4 shrink-0 text-muted-foreground" />
         <span className="text-sm font-medium">
           <T>Workspaces</T>
@@ -270,15 +308,15 @@ export function WorkspaceOverview() {
                   disabled={openingDraft}
                   onClick={() => void openWorkspaceDraft(selectedProject ?? projects[0]!)}
                 >
-                  <PlusIcon />
+                  <PlusIcon aria-hidden="true" />
                   <T>New workspace</T>
                 </Button>
               ) : (
                 <Menu>
                   <MenuTrigger render={<Button disabled={openingDraft} />}>
-                    <PlusIcon />
+                    <PlusIcon aria-hidden="true" />
                     <T>New workspace</T>
-                    <ChevronDownIcon />
+                    <ChevronDownIcon aria-hidden="true" />
                   </MenuTrigger>
                   <MenuPopup align="end">
                     {projects.map((project) => (
@@ -298,7 +336,7 @@ export function WorkspaceOverview() {
             ) : (
               bootstrapped && (
                 <Button onClick={() => openCommandPalette({ open: "add-project" })}>
-                  <PlusIcon />
+                  <PlusIcon aria-hidden="true" />
                   <T>Add project</T>
                 </Button>
               )
@@ -307,21 +345,24 @@ export function WorkspaceOverview() {
           <WorkspaceResources />
           <section className="mt-6" aria-label={gt("Sessions")}>
             <div className="mb-4 flex flex-wrap items-center justify-between gap-3">
-              <select
-                aria-label={gt("Project")}
-                className="h-9 max-w-full rounded-lg border border-input bg-background px-3 text-base text-foreground shadow-xs/5 outline-none transition-colors duration-150 hover:border-border focus-visible:border-ring focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring motion-reduce:transition-none sm:h-8 sm:text-sm"
-                value={selectedProjectKey}
-                onChange={(event) => setProjectKey(event.target.value)}
-              >
-                <option value="">{gt("All projects")}</option>
-                {projects.map((project) => (
-                  <option key={workspaceProjectKey(project)} value={workspaceProjectKey(project)}>
-                    {projects.some((other) => other !== project && other.title === project.title)
-                      ? `${project.title} (${project.workspaceRoot})`
-                      : project.title}
-                  </option>
-                ))}
-              </select>
+              <div className="max-w-full">
+                <Select
+                  items={projectItems}
+                  value={selectedProjectKey}
+                  onValueChange={(value) => selectProject(value ?? "")}
+                >
+                  <SelectTrigger surface="solid" aria-label={gt("Project")}>
+                    <SelectValue />
+                  </SelectTrigger>
+                  <SelectPopup align="start">
+                    {projectItems.map((item) => (
+                      <SelectItem key={item.value} value={item.value}>
+                        {item.label}
+                      </SelectItem>
+                    ))}
+                  </SelectPopup>
+                </Select>
+              </div>
               <div className="w-full sm:w-64">
                 <Input
                   type="search"
@@ -329,7 +370,10 @@ export function WorkspaceOverview() {
                   aria-label={gt("Search sessions")}
                   placeholder={gt("Search sessions")}
                   value={query}
-                  onChange={(event) => setQuery(event.target.value)}
+                  onChange={(event) => {
+                    setQuery(event.target.value);
+                    setVisibleDone(50);
+                  }}
                 />
               </div>
             </div>
@@ -354,7 +398,7 @@ export function WorkspaceOverview() {
             {rows.length > 0 || (counts.done > 0 && (filter === "all" || filter === "done")) ? (
               <div className="space-y-3">
                 {workspaceStatuses.map((status) => {
-                  const group = rows.filter((row) => row.status === status);
+                  const group = groupedRows[status];
                   if (
                     group.length === 0 &&
                     (status !== "done" ||
@@ -401,9 +445,15 @@ export function WorkspaceOverview() {
                         hidden={!expanded}
                         className="divide-y divide-border/50 border-t border-border/50"
                       >
-                        {(status === "done" ? group.slice(0, visibleDone) : group).map((row) => (
-                          <WorkspaceSessionRow key={row.key} row={row} onProject={setProjectKey} />
-                        ))}
+                        {expanded
+                          ? (status === "done" ? group.slice(0, visibleDone) : group).map((row) => (
+                              <WorkspaceSessionRow
+                                key={row.key}
+                                row={row}
+                                onProject={selectProject}
+                              />
+                            ))
+                          : null}
                       </ul>
                       {status === "done" &&
                         expanded &&
@@ -449,16 +499,18 @@ export function WorkspaceOverview() {
                       ? gt("No workspaces yet")
                       : gt("No sessions match these filters")}
                 </p>
-                <p className="mt-1 text-sm text-muted-foreground">
-                  {allRows.length === 0
-                    ? gt("Start a new workspace to give a coding task its own Git worktree.")
-                    : gt("Try another project, status, or search.")}
-                </p>
+                {bootstrapped ? (
+                  <p className="mt-1 text-sm text-muted-foreground">
+                    {allRows.length === 0
+                      ? gt("Start a new workspace to give a coding task its own Git worktree.")
+                      : gt("Try another project, status, or search.")}
+                  </p>
+                ) : null}
               </div>
             )}
             {query.trim() &&
               unloadedDone > 0 &&
-              (collapsed.has("done") || !rows.some((row) => row.status === "done")) &&
+              (collapsed.has("done") || groupedRows.done.length === 0) &&
               (filter === "all" || filter === "done") && (
                 <div className="mt-3">
                   <Button

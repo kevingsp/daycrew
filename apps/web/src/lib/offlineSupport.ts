@@ -8,9 +8,13 @@ export function registerOfflineSupport() {
     !("serviceWorker" in navigator)
   )
     return;
-  void navigator.serviceWorker
-    .register("/sw.js", { updateViaCache: "none" })
-    .catch((error: unknown) => {
-      console.warn("Could not prepare Daycrew for offline navigation.", error);
-    });
+  const register = () => {
+    void navigator.serviceWorker
+      .register("/sw.js", { updateViaCache: "none" })
+      .catch((error: unknown) => {
+        console.warn("Could not prepare Daycrew for offline navigation.", error);
+      });
+  };
+  if (document.readyState === "complete") register();
+  else window.addEventListener("load", register, { once: true });
 }

@@ -18,7 +18,11 @@ export class ProjectTurnHookError extends Schema.TaggedError<ProjectTurnHookErro
 
 class ProjectTurnHookExitError extends Schema.TaggedError<ProjectTurnHookExitError>()(
   "ProjectTurnHookExitError",
-  { exitCode: Schema.NullOr(Schema.Int) },
+  {
+    exitCode: Schema.NullOr(Schema.Int),
+    stderr: Schema.String,
+    stdout: Schema.String,
+  },
 ) {}
 
 export class ProjectTurnHook extends Context.Service<
@@ -41,7 +45,12 @@ const make = Effect.gen(function* () {
     run: Effect.fn("ProjectTurnHook.run")(
       function* (input) {
         const thread = yield* threads.getThreadShell(input.threadId);
-        if (!thread || (thread.linkOrigin !== undefined && linkOriginIsFenced(thread.linkOrigin)))
+        // Only run checked-in repo hooks for unfenced threads explicitly granted full host access.
+        if (
+          !thread ||
+          thread.runtimeMode !== "full-access" ||
+          (thread.linkOrigin !== undefined && linkOriginIsFenced(thread.linkOrigin))
+        )
           return;
         const file = yield* files.load(input.cwd);
         const hook = Option.isSome(file) ? file.value.afterTurn : undefined;
@@ -66,9 +75,19 @@ const make = Effect.gen(function* () {
             Effect.flatMap((result) =>
               result.code === 0
                 ? Effect.void
-                : Effect.fail(new ProjectTurnHookExitError({ exitCode: result.code })),
+                : Effect.fail(
+                    new ProjectTurnHookExitError({
+                      exitCode: result.code,
+                      stderr: result.stderr.trim().slice(0, 1024),
+                      stdout: result.stdout.trim().slice(0, 1024),
+                    }),
+                  ),
             ),
-            Effect.retry({ times: 2, schedule: Schedule.exponential("5 seconds") }),
+            Effect.retry({
+              times: 1,
+              schedule: Schedule.exponential("5 seconds"),
+              while: (error) => error._tag === "ProjectTurnHookExitError",
+            }),
           );
       },
       (effect, { cwd, threadId }) =>

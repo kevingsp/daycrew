@@ -36,7 +36,8 @@ export function collectSidebarSubagentActivity(
         ? scopeThreadRef(thread.environmentId, thread.lineage.parentThreadId)
         : null);
     if (parent === null) continue;
-    const status = resolveSidebarThreadStatus(thread);
+    const rawStatus = resolveSidebarThreadStatus(thread);
+    const status = rawStatus === "waiting" && thread.blockedOnThreadWait ? "working" : rawStatus;
     if (
       status !== "working" &&
       status !== "preparing" &&

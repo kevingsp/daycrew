@@ -12,6 +12,21 @@ on:
       previous_sha256:
         type: string
         required: true
+    secrets:
+      AZURE_TENANT_ID:
+        required: false
+      AZURE_CLIENT_ID:
+        required: false
+      AZURE_CLIENT_SECRET:
+        required: false
+      AZURE_TRUSTED_SIGNING_ENDPOINT:
+        required: false
+      AZURE_TRUSTED_SIGNING_ACCOUNT_NAME:
+        required: false
+      AZURE_TRUSTED_SIGNING_CERTIFICATE_PROFILE_NAME:
+        required: false
+      AZURE_TRUSTED_SIGNING_PUBLISHER_NAME:
+        required: false
   workflow_dispatch:
     inputs:
       version:
@@ -31,6 +46,10 @@ permissions:
   actions: read
   contents: read
 
+concurrency:
+  group: daycrew-windows-${{ inputs.version || github.ref }}
+  cancel-in-progress: false
+
 env:
   DAYCREW_VERSION: ${{ inputs.version }}
   DAYCREW_PREVIOUS_VERSION: ${{ inputs.previous_version }}
@@ -45,17 +64,28 @@ jobs:
       T3CODE_OTEL_SDK_DISABLED: "true"
       T3CODE_DISABLE_AUTO_UPDATE: "true"
     steps:
-      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
         with:
           sparse-checkout: |
             /*
             !/.repos/
           sparse-checkout-cone-mode: false
-      - uses: actions/setup-node@v6
+      - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6.5.0
         with:
           node-version-file: package.json
       - name: Install pinned package manager
         run: npm install --global pnpm@12.14.0
+      - name: Resolve pnpm store
+        id: pnpm-store
+        shell: pwsh
+        run: |
+          "path=$(pnpm store path --silent)" >> $env:GITHUB_OUTPUT
+      - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ${{ steps.pnpm-store.outputs.path }}
+          key: ${{ runner.os }}-pnpm-store-${{ hashFiles('pnpm-lock.yaml') }}
+          restore-keys: |
+            ${{ runner.os }}-pnpm-store-
       - name: Install dependencies
         run: pnpm install --frozen-lockfile
       - name: Check desktop lifecycle and data paths
@@ -63,7 +93,6 @@ jobs:
         run: pnpm exec vp test run src/app/DesktopEnvironment.test.ts src/app/DesktopAppIdentity.test.ts src/app/DesktopUserData.test.ts src/app/DesktopClerk.test.ts src/app/DesktopLifecycle.test.ts src/backend/DesktopBackendConfiguration.test.ts src/backend/DesktopHomeOwner.test.ts
       - name: Build Windows x64 installer
         id: build
-        continue-on-error: true
         env:
           AZURE_TENANT_ID: ${{ secrets.AZURE_TENANT_ID }}
           AZURE_CLIENT_ID: ${{ secrets.AZURE_CLIENT_ID }}
@@ -104,12 +133,9 @@ jobs:
             $hash = (Get-FileHash $_.FullName -Algorithm SHA256).Hash.ToLowerInvariant()
             "$hash  $($_.Name)" | Set-Content -Encoding utf8NoBOM "$($_.FullName).sha256"
           }
-      - name: Require packaging validation
-        if: steps.build.outcome == 'failure'
-        run: throw 'Installer checks completed, but packaging validation still needs repair. See payload-files.txt.'
       - name: Upload installer and evidence
         if: always()
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: Daycrew-Windows-x64
           if-no-files-found: warn

@@ -121,6 +121,50 @@ it.effect("completes finalization without waiting for the display refresh", () =
   }).pipe(Effect.provide(layer));
 });
 
+it.effect("completes finalization without waiting for a slow afterTurn hook", () => {
+  const threadId = ThreadId.make("thread_slow_after_turn");
+  const runId = RunId.make("run_slow_after_turn");
+  const scopeId = CheckpointScopeId.make("scope_slow_after_turn");
+  const release = Deferred.makeUnsafe<void>();
+  const finished = Deferred.makeUnsafe<void>();
+  const layer = RunFinalization.layer.pipe(
+    Layer.provide(
+      Layer.mergeAll(
+        Layer.mock(CheckpointCapture.CheckpointCaptureServiceV2)({
+          execute: () => Effect.void,
+        }),
+        Layer.mock(ProjectionStore.ProjectionStoreV2)({
+          getCheckpointContext: () =>
+            Effect.succeed({
+              runs: [{ id: runId, ordinal: 1, status: "completed" }],
+              checkpointScopes: [{ id: scopeId, runId, kind: "root_run", cwd: "/repo" }],
+              checkpoints: [],
+            }),
+        }),
+        Layer.succeed(RunFinalization.RunFinalizationObserver, {
+          refresh: () => Effect.void,
+          afterTurn: () =>
+            Deferred.await(release).pipe(Effect.andThen(Deferred.succeed(finished, undefined))),
+          refreshAfterTurn: () => Effect.void,
+        }),
+      ),
+    ),
+  );
+  return Effect.gen(function* () {
+    const service = yield* RunFinalization.RunFinalizationService;
+    const finalize = yield* service
+      .finalize({ threadId, runId, scopeId })
+      .pipe(Effect.timeoutOption("1 minute"), Effect.forkChild({ startImmediately: true }));
+    yield* TestClock.adjust("1 minute");
+    assert.isTrue(
+      Option.isSome(yield* Fiber.join(finalize)),
+      "finalization waited on the afterTurn hook, blocking the thread's next turn",
+    );
+    yield* Deferred.succeed(release, undefined);
+    yield* Deferred.await(finished);
+  }).pipe(Effect.provide(layer));
+});
+
 it.effect.each([
   ["failed root", "failed", "root_run"],
   ["subagent checkpoint", "completed", "subagent"],

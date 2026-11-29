@@ -22,7 +22,7 @@ export function MobileNavigation() {
     if (!isMobile || isElectron || !viewport) return;
     const root = document.documentElement;
     const update = () => {
-      if (viewport.scale === 1)
+      if (Math.abs(viewport.scale - 1) < 0.01)
         root.style.setProperty("--daycrew-viewport-height", `${Math.round(viewport.height)}px`);
       else root.style.removeProperty("--daycrew-viewport-height");
     };
@@ -59,8 +59,12 @@ function NavigationContents({
   );
   // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- remembers the draft route in device storage so switching mobile tabs returns to the unsent prompt.
   useEffect(() => {
-    if (currentDraftId !== null && currentDraftId !== savedDraftId) setSavedDraftId(currentDraftId);
-  }, [currentDraftId, savedDraftId, setSavedDraftId]);
+    if (currentDraftId !== null) {
+      if (currentDraftId !== savedDraftId) setSavedDraftId(currentDraftId);
+    } else if (savedDraftId !== null && promptDraftId === null) {
+      setSavedDraftId(null);
+    }
+  }, [currentDraftId, promptDraftId, savedDraftId, setSavedDraftId]);
   const keyboardOpen = useSoftwareKeyboardOpen();
   const feed = pathname === "/feed" || pathname.startsWith("/feed/");
   const prompt = pathname === "/" || pathname.startsWith("/draft/");
@@ -101,6 +105,7 @@ function NavigationContents({
           data-mobile-nav-item=""
           className={itemClass}
           onClick={openSidebar}
+          aria-expanded={sidebarOpen}
           aria-label={gt("Open menu")}
         >
           <MenuIcon aria-hidden="true" className="size-5" />

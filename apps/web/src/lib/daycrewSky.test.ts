@@ -207,6 +207,15 @@ describe("resolveDaycrewSky", () => {
       new Set(["night", "dawn", "morning", "day", "golden-hour", "dusk", "twilight"]),
     );
   });
+
+  it("parses computed oklab and srgb colors with scientific notation and none channels", () => {
+    const composited = compositeSkyColor(
+      "oklab(0.181938 -2.14577e-06 -5.96046e-08 / 0.88)",
+      "#d0bba2",
+    );
+    expect(skyContrastRatio("#f5f5f5", composited)).toBeGreaterThanOrEqual(4.5);
+    expect(compositeSkyColor("color(srgb 1e-6 none 0 / 0.9)", "#ffffff")).toBe("#1a1a1a");
+  });
 });
 
 describe("readDaycrewSkyMinuteOverride", () => {

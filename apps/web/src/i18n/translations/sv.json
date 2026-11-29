@@ -12226,7 +12226,6 @@
   "2df760d62860bac1": "Ditt arbete, över projektgränserna.",
   "3bb2cd5cac4a5f37": "Online",
   "43dc8d0f2daefdb4": "Uppdatera {machine}",
-  "bf1ebb3ce9a02522": "{count} aktiva agenter",
   "90bbfd7c2421fd49": "Återanslut för att se aktivitet",
   "9af7f38a49ef061e": "{used} / {total} GB minne",
   "59845bfaf885aed8": "Minnesdata saknas",
@@ -12306,5 +12305,9 @@
   "605eca74c2ded999": "Projektmapp",
   "45dea778d18d6331": "Den här mappen tillhör redan ett annat projekt.",
   "292a824a8a835b6b": "Ändrar mappen för chattar utan worktree. Chatthistorik, befintliga worktrees och filer behålls. Pågående uppgifter använder sin nuvarande mapp fram till nästa tur.",
-  "0275e0f0d098aa99": "Spara mapp"
+  "0275e0f0d098aa99": "Spara mapp",
+  "01ddd2fbcb97afb7": "Prova en annan status eller sökning.",
+  "3906680ee35596aa": "{count, plural, one {{count} aktiv agent} other {{count} aktiva agenter}}",
+  "7ca7c67ddff5a799": "Granska denna diff",
+  "97adda4c2a748675": "Läser in"
 }

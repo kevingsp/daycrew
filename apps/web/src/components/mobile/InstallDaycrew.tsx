@@ -17,7 +17,11 @@ import { DaycrewAppIcon } from "../DaycrewAppIcon";
 export function InstallDaycrew() {
   const gt = useGT();
   const mobile = useMediaQuery("max-md");
-  const standalone = useMediaQuery("(display-mode: standalone)");
+  const standalone =
+    useMediaQuery("(display-mode: standalone)") ||
+    (typeof navigator !== "undefined" &&
+      "standalone" in navigator &&
+      (navigator as Navigator & { standalone?: boolean }).standalone === true);
   if (isElectron || !mobile || standalone) return null;
   return (
     <Dialog>
@@ -25,7 +29,7 @@ export function InstallDaycrew() {
         render={<Button size="sm" variant="ghost" />}
         aria-label={gt("Install Daycrew")}
       >
-        <SmartphoneIcon />
+        <SmartphoneIcon aria-hidden="true" />
         <T>Install</T>
       </DialogTrigger>
       <DialogPopup>

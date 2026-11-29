@@ -279,7 +279,7 @@ describe("sidebar toggle shortcut", () => {
     );
     const toggle = screen.getByRole("button", { name: "Toggle main sidebar" });
     if (toggle.element().getAttribute("aria-pressed") === "true") await userEvent.click(toggle);
-    await userEvent.click(screen.getByRole("button", { name: "Subagents" }));
+    await userEvent.click(screen.getByRole("button", { name: "Subagents (2)" }));
     await expect
       .element(page.getByRole("link", { name: /Schema review.*Ship settings.*Running/ }))
       .toHaveAttribute("href", "/local/review");

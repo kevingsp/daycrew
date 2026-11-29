@@ -100,8 +100,13 @@ const exportIcons = Effect.fn("exportBrandIcons")(function* (check: boolean, and
       outputs.set(assets.universal, universal);
       outputs.set(assets.mac, mac);
       outputs.set(assets.windows, encodePngIco(icoImages));
-      outputs.set(assets.web["favicon-16x16.png"], icoImages[0].contents);
-      outputs.set(assets.web["favicon-32x32.png"], icoImages[2].contents);
+      const favicon16 = icoImages[0];
+      const favicon32 = icoImages[2];
+      if (!favicon16 || !favicon32) {
+        return yield* Effect.die(new Error("Missing expected 16px or 32px Windows icon sizes"));
+      }
+      outputs.set(assets.web["favicon-16x16.png"], favicon16.contents);
+      outputs.set(assets.web["favicon-32x32.png"], favicon32.contents);
       for (const [filename, size] of [
         ["apple-touch-icon.png", 180],
         ["icon-192x192.png", 192],
