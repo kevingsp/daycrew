@@ -55,7 +55,7 @@ function MenuPopup({
       >
         <MenuPrimitive.Popup
           className={cn(
-            "dropdown-glass relative flex origin-(--transform-origin) rounded-(--radius-popover) outline-none transition-[scale,opacity] duration-[var(--duration-micro,160ms)] ease-[var(--ease-spring-snappy,cubic-bezier(0.2,0.9,0.3,1))] will-change-transform data-ending-style:scale-[0.96] data-starting-style:scale-[0.96] data-ending-style:opacity-0 data-starting-style:opacity-0 focus:outline-none motion-reduce:transition-none",
+            "dropdown-glass relative flex origin-(--transform-origin) rounded-(--radius-popover) outline-none transition-[scale,opacity] duration-[var(--duration-micro,160ms)] ease-[var(--ease-spring-snappy,cubic-bezier(0.2,0.9,0.3,1))] data-ending-style:scale-[0.96] data-starting-style:scale-[0.96] data-ending-style:opacity-0 data-starting-style:opacity-0 focus:outline-none motion-reduce:transition-none",
             // Electron drag hit-testing ignores z-index; opt portaled menus out to keep overlapping rows
             // hoverable.
             "[-webkit-app-region:no-drag]",

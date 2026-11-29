@@ -1,4 +1,4 @@
-const OFFLINE_CACHE = "daycrew-offline-v2";
+const OFFLINE_CACHE = "daycrew-offline-v3";
 const OFFLINE_URL = "/offline.html";
 const RETRY_URL = "/offline-retry.js";
 
@@ -19,6 +19,9 @@ self.addEventListener("activate", (event) => {
           .filter((key) => key.startsWith("daycrew-offline-") && key !== OFFLINE_CACHE)
           .map((key) => caches.delete(key)),
       );
+      if (self.registration?.navigationPreload) {
+        await self.registration.navigationPreload.enable();
+      }
       await self.clients.claim();
     }),
   );
@@ -37,12 +40,21 @@ self.addEventListener("fetch", (event) => {
     return;
   }
   if (request.mode !== "navigate") return;
-  if (url.origin !== self.location.origin || /^\/(api|oauth|\.well-known)(\/|$)/.test(url.pathname))
+  if (
+    url.origin !== self.location.origin ||
+    /^\/(api|mcp|oauth|\.well-known)(\/|$)/.test(url.pathname)
+  )
     return;
   event.respondWith(
-    fetch(request).catch(async () => {
-      const fallback = await caches.match(OFFLINE_URL, { cacheName: OFFLINE_CACHE });
-      return fallback ?? Response.error();
-    }),
+    (async () => {
+      try {
+        const preloaded = await event.preloadResponse;
+        if (preloaded) return preloaded;
+        return await fetch(request);
+      } catch {
+        const fallback = await caches.match(OFFLINE_URL, { cacheName: OFFLINE_CACHE });
+        return fallback ?? Response.error();
+      }
+    })(),
   );
 });

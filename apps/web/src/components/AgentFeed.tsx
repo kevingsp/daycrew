@@ -18,6 +18,7 @@ import { lazy, Suspense, useEffect, useLayoutEffect, useMemo, useRef, useState }
 import { useEnvironmentThread, threadEnvironment } from "../state/threads";
 import { useOrchestrationCommand } from "../state/use-orchestration-command";
 import { newMessageId } from "../lib/utils";
+import { observeIntersection } from "../lib/observeIntersection";
 import {
   buildThreadRouteParams,
   resolveThreadRouteTarget,
@@ -25,14 +26,13 @@ import {
 } from "../threadRoutes";
 import { usePanelAnimationSettings, usePanelPresence } from "../panelAnimations";
 import { ThreadRouteView } from "./ThreadRouteView";
-import { resolveSidebarThreadStatus } from "./Sidebar.logic";
 import { Button } from "./ui/button";
 import { useEnvironmentScope } from "../state/session";
 import { useEnvironmentShellStatus } from "../state/shell";
 import { useLocalStorage } from "../hooks/useLocalStorage";
 import { AuthOrchestrationOperateScope, MessageId, CommandId } from "@t3tools/contracts";
 import { useAtomValue } from "@effect/atom-react";
-import { msg, T, useGT, useMessages } from "gt-react";
+import { msg, T, useGT, useLocale, useMessages } from "gt-react";
 import { serverEnvironment } from "../state/server";
 import { useQuietThreadShell } from "../state/entities";
 import {
@@ -50,6 +50,9 @@ import { useDiffPanelStore, selectThreadBranchBaseRef } from "../diffPanelStore"
 import { resolveThreadCurrentPullRequestLink } from "@t3tools/client-runtime/thread-pull-requests";
 import { useAssetUrlState } from "../assets/assetUrls";
 import { useAgentRows } from "./agents/useAgentRows";
+import { ProviderInstanceIcon } from "./chat/ProviderInstanceIcon";
+import { sidebarProviderEntriesAtom } from "./sidebar/providerEntries";
+import { isSafeExternalUrl, type WorkspaceStatus } from "./workspaces/workspaceOverview.logic";
 import "./agentFeed.css";
 
 const DiffPanel = lazy(() => import("./DiffPanel"));
@@ -72,6 +75,13 @@ const feedFilters = {
 };
 
 type FeedFilter = keyof typeof feedFilters;
+
+function feedCategoryFromStatus(status: WorkspaceStatus): Exclude<FeedFilter, "all"> {
+  if (status === "attention") return "attention";
+  if (status === "review") return "review";
+  return "progress";
+}
+
 function ReviewAction({
   threadRef,
   patch,
@@ -101,31 +111,30 @@ function ReviewAction({
     if (lock.current || !allowed || !thread || !patch || !model || !reviewer) return;
     lock.current = true;
     setBusy(true);
-    try {
-      const result = await send({
-        environmentId: threadRef.environmentId,
-        input: {
-          threadId: threadRef.threadId,
-          message: {
-            messageId: newMessageId(),
-            role: "user",
-            text:
-              prompt +
-              "\nReview the following patch as it appeared when submitted. Report findings in this thread. Leave files unchanged.\n\n" +
-              patch,
-            attachments: [],
-          },
-          modelSelection: { instanceId: reviewer.instanceId, model },
-          runtimeMode: thread.runtimeMode,
-          interactionMode: thread.interactionMode,
-          dispatchMode: "auto",
-          createdAt: new Date().toISOString(),
+    const result = await send({
+      environmentId: threadRef.environmentId,
+      input: {
+        threadId: threadRef.threadId,
+        message: {
+          messageId: newMessageId(),
+          role: "user",
+          text:
+            prompt +
+            "\nReview the following patch as it appeared when submitted. Report findings in this thread. Leave files unchanged.\n\n" +
+            patch,
+          attachments: [],
         },
-      });
-      setReceipt(result._tag === "Success" ? "sent" : "failed");
-    } catch {
-      setReceipt("failed");
-    }
+        modelSelection: { instanceId: reviewer.instanceId, model },
+        runtimeMode: thread.runtimeMode,
+        interactionMode: thread.interactionMode,
+        dispatchMode: "auto",
+        createdAt: new Date().toISOString(),
+      },
+    }).then(
+      (res) => res,
+      () => null,
+    );
+    setReceipt(result?._tag === "Success" ? "sent" : "failed");
     lock.current = false;
     setBusy(false);
   }
@@ -154,13 +163,6 @@ function ReviewAction({
       </small>
     </div>
   );
-}
-function category(thread: Shell): Exclude<FeedFilter, "all"> {
-  const status = resolveSidebarThreadStatus(thread);
-  if (["approval", "input", "request", "failed", "limited"].includes(status)) return "attention";
-  if (thread.latestRun?.status === "completed" && !["working", "preparing"].includes(status))
-    return "review";
-  return "progress";
 }
 
 function ResultThumbnail({
@@ -215,9 +217,9 @@ function FeedPullRequest({ threadRef }: { threadRef: Target["threadRef"] }) {
           )}
         </>
       )}
-      {/^https?:\/\//i.test(pr.url) && (
+      {isSafeExternalUrl(pr.url) && (
         <a href={pr.url} target="_blank" rel="noreferrer">
-          <T>Open pull request</T> ↗
+          <T>Open pull request</T> <span aria-hidden="true">↗</span>
         </a>
       )}
     </section>
@@ -226,19 +228,25 @@ function FeedPullRequest({ threadRef }: { threadRef: Target["threadRef"] }) {
 
 function TaskCard({
   thread,
+  status,
   project,
   onReview,
   selected,
   onInspect,
 }: {
   thread: Shell;
+  status: WorkspaceStatus;
   project: string;
   selected: boolean;
   onInspect: (el: HTMLElement) => void;
   onReview: (thread: Shell, text: string) => void;
 }) {
   const gt = useGT();
+  const locale = useLocale();
   const messagesForLocale = useMessages();
+  const providers = useAtomValue(sidebarProviderEntriesAtom);
+  const instanceId = thread.runtime?.providerInstanceId ?? thread.modelSelection.instanceId;
+  const provider = providers.get(thread.environmentId)?.get(instanceId);
   const ref = scopeThreadRef(thread.environmentId, thread.id);
   const params = buildThreadRouteParams(ref);
   const [busy, setBusy] = useState(false);
@@ -260,15 +268,13 @@ function TaskCard({
   }, [expanded]);
   const [visible, setVisible] = useState(false);
   const card = useRef<HTMLElement>(null);
-  // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- Track the card's viewport intersection so distant cards can release their live subscriptions.
+  // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- Track the card's viewport intersection through one shared observer so distant cards release their live subscriptions.
   useEffect(() => {
-    if (!card.current) return;
-    const observer = new IntersectionObserver(
-      ([entry]) => setVisible(entry?.isIntersecting === true),
-      { rootMargin: "150px" },
-    );
-    observer.observe(card.current);
-    return () => observer.disconnect();
+    const element = card.current;
+    if (!element) return;
+    return observeIntersection(element, (entry) => setVisible(entry.isIntersecting), {
+      rootMargin: "150px",
+    });
   }, []);
   const active = visible || expanded;
   const detail = useEnvironmentThread(
@@ -331,6 +337,7 @@ function TaskCard({
     const text = reply.trim();
     if (!draft || !text || inFlight.current || !canSend || !connected) return;
     if (/^@claude(?:\s+code)?\b/i.test(text)) {
+      setDraft(null);
       onReview(thread, text);
       return;
     }
@@ -338,39 +345,43 @@ function TaskCard({
     composer.current?.focus({ preventScroll: true });
     setBusy(true);
     setReceipt(null);
-    try {
-      const result = await send({
-        environmentId: ref.environmentId,
-        input: {
-          threadId: ref.threadId,
-          commandId: CommandId.make(draft.messageId),
-          message: { messageId: draft.messageId, role: "user", text, attachments: [] },
-          runtimeMode: thread.runtimeMode,
-          interactionMode: thread.interactionMode,
-          createdAt: draft.createdAt,
-          dispatchMode: "auto",
-        },
-      });
-      if (result._tag === "Success") {
-        setDraft((current) => (current?.messageId === draft.messageId ? null : current));
-        setReceipt("sent");
-      } else setReceipt("failed");
-    } catch {
-      setReceipt("failed");
-    }
+    const result = await send({
+      environmentId: ref.environmentId,
+      input: {
+        threadId: ref.threadId,
+        commandId: CommandId.make(draft.messageId),
+        message: { messageId: draft.messageId, role: "user", text, attachments: [] },
+        runtimeMode: thread.runtimeMode,
+        interactionMode: thread.interactionMode,
+        createdAt: draft.createdAt,
+        dispatchMode: "auto",
+      },
+    }).then(
+      (res) => res,
+      () => null,
+    );
+    if (result?._tag === "Success") {
+      setDraft((current) => (current?.messageId === draft.messageId ? null : current));
+      setReceipt("sent");
+    } else setReceipt("failed");
     inFlight.current = false;
     setBusy(false);
   }
-  const state = category(thread);
+  const state = feedCategoryFromStatus(status);
+  const updatedAtDate = new Date(thread.updatedAt);
   return (
     <article ref={card} className="feed-card" data-state={state} data-selected={selected}>
       <div className="feed-byline">
-        <Bot size={16} aria-hidden="true" />
-        <strong>{thread.providerInstanceId}</strong>
-        <span>·</span>
+        {provider ? (
+          <ProviderInstanceIcon {...provider} size="compact" />
+        ) : (
+          <Bot size={16} aria-hidden="true" />
+        )}
+        <strong>{provider?.displayName ?? instanceId}</strong>
+        <span aria-hidden="true">·</span>
         <span>{project}</span>
         <time dateTime={thread.updatedAt}>
-          {new Date(thread.updatedAt).toLocaleTimeString([], {
+          {updatedAtDate.toLocaleTimeString(locale, {
             hour: "numeric",
             minute: "2-digit",
           })}
@@ -381,7 +392,7 @@ function TaskCard({
         <span className="feed-state">{messagesForLocale(feedFilters[state])}</span>
         {thread.branch && (
           <span>
-            <GitBranch size={12} /> {thread.branch}
+            <GitBranch size={12} aria-hidden="true" /> {thread.branch}
           </span>
         )}
       </div>
@@ -400,7 +411,7 @@ function TaskCard({
           }}
           aria-controls="feed-task-details"
           aria-expanded={selected}
-          title={gt("Open workspace changes")}
+          title={files.length === 1 ? files[0]?.path : gt("Open workspace changes")}
         >
           {thumbnail && (
             <ResultThumbnail
@@ -409,7 +420,7 @@ function TaskCard({
               revision={branch?.diffHash ?? null}
             />
           )}
-          <GitCompareArrows size={16} />
+          <GitCompareArrows size={16} aria-hidden="true" />
           <span>
             {files.length === 1
               ? files[0]?.path
@@ -446,12 +457,14 @@ function TaskCard({
           )}
         </Link>
       )}
-      {pr && /^https?:\/\//i.test(pr.url) && (
+      {pr && isSafeExternalUrl(pr.url) && (
         <Link
           className="feed-result"
           to="/feed/$environmentId/$threadId"
           params={params}
           search={{ panel: "pull-request" }}
+          aria-controls="feed-task-details"
+          aria-expanded={selected}
           onClick={(e) => {
             if (!e.ctrlKey && !e.metaKey && !e.altKey && !e.shiftKey) onInspect(e.currentTarget);
           }}
@@ -474,11 +487,11 @@ function TaskCard({
           >
             {state === "attention" ? (
               <>
-                <MessageSquare size={14} /> <T>Review request</T>
+                <MessageSquare size={14} aria-hidden="true" /> <T>Review request</T>
               </>
             ) : (
               <>
-                <GitCompareArrows size={14} /> <T>Review diff</T>
+                <GitCompareArrows size={14} aria-hidden="true" /> <T>Review diff</T>
               </>
             )}
           </Link>
@@ -502,7 +515,7 @@ function TaskCard({
           <MessageSquare size={14} aria-hidden="true" /> <T>Reply</T>
         </button>
         <Link to="/$environmentId/$threadId" params={params}>
-          <T>Open thread</T> ↗
+          <T>Open thread</T> <span aria-hidden="true">↗</span>
         </Link>
       </div>
       <div className="feed-replies" data-open={expanded} inert={!expanded}>
@@ -530,9 +543,13 @@ function TaskCard({
                 value={reply}
                 onChange={(e) => {
                   const text = e.target.value;
-                  setDraft(
+                  setDraft((current) =>
                     text
-                      ? { text, messageId: newMessageId(), createdAt: new Date().toISOString() }
+                      ? {
+                          text,
+                          messageId: current?.messageId ?? newMessageId(),
+                          createdAt: current?.createdAt ?? new Date().toISOString(),
+                        }
                       : null,
                   );
                   setReceipt(null);
@@ -550,7 +567,7 @@ function TaskCard({
                 aria-label={gt("Send reply")}
                 disabled={!connected || !canSend || busy || !reply.trim()}
               >
-                <ArrowUp size={16} />
+                <ArrowUp size={16} aria-hidden="true" />
               </Button>
             </form>
             <small role="status">
@@ -604,14 +621,18 @@ export default function AgentFeed() {
   const { present, value } = usePanelPresence(!!target, selection, active, "feed", durationMs);
   const rows = agents
     .filter(
-      ({ thread }) => thread.latestRun || thread.hasPendingApprovals || thread.hasPendingUserInput,
+      ({ thread, status }) =>
+        status !== "done" &&
+        (thread.latestRun || thread.hasPendingApprovals || thread.hasPendingUserInput),
     )
     .sort(
       (a, b) =>
-        Number(category(b.thread) === "attention") - Number(category(a.thread) === "attention") ||
+        Number(b.status === "attention") - Number(a.status === "attention") ||
         b.thread.updatedAt.localeCompare(a.thread.updatedAt),
     );
-  const filtered = rows.filter(({ thread }) => filter === "all" || category(thread) === filter);
+  const filtered = rows.filter(
+    ({ status }) => filter === "all" || feedCategoryFromStatus(status) === filter,
+  );
   const closeButton = useRef<HTMLButtonElement>(null);
   const trigger = useRef<HTMLElement | null>(null);
   const open = !!target;
@@ -627,6 +648,7 @@ export default function AgentFeed() {
   }
   function closeDetails() {
     remember(trigger.current);
+    setReview(null);
     void navigate({ to: "/feed" });
   }
   const selectedKey = target && scopedThreadKey(target.threadRef);
@@ -676,7 +698,7 @@ export default function AgentFeed() {
         }}
       >
         <div data-workspace-content="" className="feed-stream">
-          <nav className="feed-filters" aria-label={gt("Filter activity")}>
+          <div role="group" className="feed-filters" aria-label={gt("Filter activity")}>
             {(["all", "attention", "review", "progress"] as const).map((name) => (
               <button
                 type="button"
@@ -690,11 +712,12 @@ export default function AgentFeed() {
                 {messagesForLocale(feedFilters[name])}
               </button>
             ))}
-          </nav>
-          {filtered.slice(0, limit).map(({ key, thread, project }) => (
+          </div>
+          {filtered.slice(0, limit).map(({ key, thread, status, project }) => (
             <TaskCard
               key={key}
               thread={thread}
+              status={status}
               selected={selectedKey === key}
               onInspect={remember}
               onReview={(thread, text) => {
@@ -714,12 +737,12 @@ export default function AgentFeed() {
           ))}
           {!filtered.length && (
             <div className="feed-empty">
-              <CheckCheck />
+              <CheckCheck aria-hidden="true" />
               <h2>
                 {filter === "attention" ? <T>You’re caught up</T> : <T>No activity here yet</T>}
               </h2>
               <Link to="/workspaces">
-                <T>Open workspaces</T> ↗
+                <T>Open workspaces</T> <span aria-hidden="true">↗</span>
               </Link>
             </div>
           )}
@@ -760,7 +783,7 @@ export default function AgentFeed() {
                 aria-label={gt("Close details")}
                 onClick={closeDetails}
               >
-                <X size={16} />
+                <X size={16} aria-hidden="true" />
               </Button>
             </header>
             <div
@@ -785,7 +808,7 @@ export default function AgentFeed() {
                         prompt={
                           review?.key === scopedThreadKey(value.target.threadRef)
                             ? review.text
-                            : "Review this diff"
+                            : gt("Review this diff")
                         }
                       />
                     )}

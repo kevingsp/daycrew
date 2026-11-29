@@ -12214,7 +12214,6 @@
   "2df760d62860bac1": "Tu trabajo, en todos los proyectos.",
   "3bb2cd5cac4a5f37": "En línea",
   "43dc8d0f2daefdb4": "Actualizar {machine}",
-  "bf1ebb3ce9a02522": "{count} agentes activos",
   "90bbfd7c2421fd49": "Vuelve a conectarte para ver la actividad",
   "9af7f38a49ef061e": "{used} / {total} GB de memoria",
   "59845bfaf885aed8": "Memoria no disponible",
@@ -12294,5 +12293,9 @@
   "605eca74c2ded999": "Carpeta del proyecto",
   "45dea778d18d6331": "Esta carpeta ya pertenece a otro proyecto.",
   "292a824a8a835b6b": "Cambia la carpeta de los chats sin worktree. Se conservan el historial, los worktrees existentes y los archivos. Las tareas en curso mantienen su carpeta hasta el siguiente turno.",
-  "0275e0f0d098aa99": "Guardar carpeta"
+  "0275e0f0d098aa99": "Guardar carpeta",
+  "01ddd2fbcb97afb7": "Prueba con otro estado o búsqueda.",
+  "3906680ee35596aa": "{count, plural, one {{count} agente activo} other {{count} agentes activos}}",
+  "7ca7c67ddff5a799": "Revisar este diff",
+  "97adda4c2a748675": "Cargando"
 }

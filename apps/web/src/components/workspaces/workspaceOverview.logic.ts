@@ -13,6 +13,18 @@ export type WorkspaceStatus = (typeof workspaceStatuses)[number];
 export type WorkspaceFilter = "all" | WorkspaceStatus;
 type OverviewProject = Pick<Project, "environmentId" | "id" | "title" | "archivedAt">;
 
+export const workspaceStatusColors: Record<WorkspaceStatus, string> = {
+  attention: "bg-warning",
+  running: "bg-info",
+  review: "bg-success",
+  idle: "bg-muted-foreground/55",
+  done: "bg-muted-foreground/55",
+};
+
+export function isSafeExternalUrl(url: string): boolean {
+  return /^https?:\/\//i.test(url);
+}
+
 export function workspaceStatus(thread: ThreadShell): WorkspaceStatus {
   const status = resolveSidebarThreadStatus(thread);
   if (["approval", "input", "request"].includes(status)) return "attention";
@@ -70,6 +82,20 @@ export function buildWorkspaceRows(
 
 export type WorkspaceRow = ReturnType<typeof buildWorkspaceRows>[number];
 
+export function groupWorkspaceRowsByStatus(
+  rows: readonly WorkspaceRow[],
+): Record<WorkspaceStatus, WorkspaceRow[]> {
+  const grouped: Record<WorkspaceStatus, WorkspaceRow[]> = {
+    attention: [],
+    running: [],
+    review: [],
+    idle: [],
+    done: [],
+  };
+  for (const row of rows) grouped[row.status].push(row);
+  return grouped;
+}
+
 export function filterWorkspaceRows(
   rows: readonly WorkspaceRow[],
   projectKey: string,
@@ -83,6 +109,7 @@ export function filterWorkspaceRows(
       (status !== "all" && row.status !== status)
     )
       return false;
+    if (terms.length === 0) return true;
     const haystack = [
       row.thread.title,
       row.project.title,

@@ -26,6 +26,7 @@ export default function AgentsPage() {
   return (
     <SidebarInset
       {...workspaceAreaProps("home", 1, gt("Agents"))}
+      role="main"
       data-sky-surface={grid ? "agents" : "feed"}
       className="h-full min-h-0 overflow-hidden"
     >
@@ -35,9 +36,15 @@ export default function AgentsPage() {
         className="gap-2 border-b border-border/40"
       >
         <BotIcon aria-hidden="true" className="hidden size-4 shrink-0 sm:block" />
-        <h1 className="text-sm font-medium">
-          <T>Agents</T>
-        </h1>
+        {grid ? (
+          <span className="text-sm font-medium">
+            <T>Agents</T>
+          </span>
+        ) : (
+          <h1 className="text-sm font-medium">
+            <T>Agents</T>
+          </h1>
+        )}
         <div
           role="group"
           aria-label={gt("Agent view")}
@@ -76,7 +83,15 @@ export default function AgentsPage() {
           <PlusIcon aria-hidden="true" />
         </Button>
       </WorkspacePageHeader>
-      <Suspense fallback={null}>{grid ? <AgentGrid /> : <AgentFeed />}</Suspense>
+      <Suspense
+        fallback={
+          <p role="status" className="p-6 text-sm text-muted-foreground">
+            <T>Loading</T>
+          </p>
+        }
+      >
+        {grid ? <AgentGrid /> : <AgentFeed />}
+      </Suspense>
     </SidebarInset>
   );
 }

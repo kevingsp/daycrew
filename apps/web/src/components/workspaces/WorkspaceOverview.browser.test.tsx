@@ -22,6 +22,7 @@ vi.mock("./WorkspaceResources", () => ({ WorkspaceResources: () => null }));
 vi.mock("../../state/entities", () => ({
   useProjects: () => projects,
   useQuietThreadShells: () => threads,
+  useHiddenThreadKeys: () => new Set(),
   useAllEnvironmentShellsBootstrapped: () => true,
 }));
 vi.mock("../../state/olderSettledShelf", () => ({

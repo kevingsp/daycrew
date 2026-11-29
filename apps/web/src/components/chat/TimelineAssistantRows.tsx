@@ -54,6 +54,7 @@ export function AssistantTimelineRow({ row }: { row: Extract<TimelineRow, { kind
   return (
     <>
       <div className="relative min-w-0 px-1 py-0.5">
+        {/* oxlint-disable-next-line t3code/no-untranslated-copy -- product brand name */}
         <MessageAuthorHeading>Daycrew</MessageAuthorHeading>
         <div data-thread-find-text="true">
           <AssistantCitationSource
@@ -120,6 +121,7 @@ export function SentMessageTimelineRow({
 
   return (
     <div className="min-w-0 px-1 py-0.5">
+      {/* oxlint-disable-next-line t3code/no-untranslated-copy -- product brand name */}
       <MessageAuthorHeading>Daycrew</MessageAuthorHeading>
       {/* Sent messages have no message id; citations name their turn item instead. */}
       <AssistantCitationSource
@@ -186,7 +188,7 @@ function AssistantForkButton({
           />
         }
       >
-        <GitForkIcon className={cn("size-3", busy && "animate-pulse")} />
+        <GitForkIcon className={cn("size-3", busy && "motion-safe:animate-status-pulse")} />
       </TooltipTrigger>
       <TooltipPopup side="top">
         <T>Fork from this response</T>

@@ -33,16 +33,14 @@ export function SidebarSubagents({
   return (
     <Popover>
       <PopoverTrigger
-        aria-label={gt("Subagents")}
+        aria-label={`${gt("Subagents")} (${entries.length})`}
         title={compact ? gt("Subagents") : undefined}
         render={
           <button
             type="button"
             className={cn(
               "flex shrink-0 cursor-pointer items-center gap-2 rounded-md text-sm text-sidebar-foreground outline-none hover:bg-sidebar-row-hover focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring",
-              compact
-                ? "relative size-[2.1rem] justify-center rounded-full"
-                : "mb-1 w-full px-2.5 py-2",
+              compact ? "relative size-8 justify-center rounded-full" : "mb-1 w-full px-2.5 py-2",
             )}
           />
         }
@@ -50,6 +48,7 @@ export function SidebarSubagents({
         <GitForkIcon aria-hidden="true" className="size-4 shrink-0" />
         {!compact && <T>Subagents</T>}
         <span
+          aria-hidden="true"
           className={cn(
             "grid min-w-4 place-items-center rounded-full bg-info/15 px-1 text-2xs font-semibold text-info-foreground tabular-nums",
             compact ? "absolute -right-1 -bottom-0.5 border border-sidebar bg-sidebar" : "ml-auto",
@@ -71,7 +70,6 @@ export function SidebarSubagents({
                 nativeButton={false}
                 render={
                   <Link
-                    role="link"
                     to="/$environmentId/$threadId"
                     params={buildThreadRouteParams(entry.target)}
                     onClick={onOpenThread}

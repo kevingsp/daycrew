@@ -1,19 +1,16 @@
-const { execFileSync, spawnSync } = require("node:child_process");
+const { spawnSync } = require("node:child_process");
 const { randomBytes } = require("node:crypto");
 const path = require("node:path");
+const { git: runGit, gh: runGh, isPrivateFile } = require("./daycrew-common.cjs");
 const { nextVersion, latestRelease } = require("./daycrew-release.cjs");
 const { backup, backupStatuses } = require("./daycrew-backup.cjs");
 
 function git(cwd, ...args) {
-  return execFileSync("git", ["-c", "core.longpaths=true", ...args], {
-    cwd,
-    encoding: "utf8",
-    maxBuffer: 8 * 1024 * 1024,
-  }).trim();
+  return runGit(cwd, args);
 }
 
 function gh(cwd, ...args) {
-  return execFileSync("gh", args, { cwd, encoding: "utf8" }).trim();
+  return runGh(cwd, args);
 }
 
 function checkChanges(cwd) {
@@ -35,13 +32,7 @@ function checkChanges(cwd) {
 
 function assertSourceOnly(cwd) {
   const staged = git(cwd, "diff", "--cached", "--name-only", "-z").split("\0").filter(Boolean);
-  const privateFiles = staged.filter((file) => {
-    const name = path.posix.basename(file);
-    return (
-      file.split("/").some((part) => part === ".daycrew-dev" || part === ".t3") ||
-      (name !== ".env.example" && (name === ".env" || name.startsWith(".env.")))
-    );
-  });
+  const privateFiles = staged.filter(isPrivateFile);
   if (privateFiles.length)
     throw new Error(
       "Local data or credentials are staged. Unstage those files before saving source.",
@@ -160,6 +151,10 @@ function main(args = process.argv.slice(2)) {
   const cwd = git(process.cwd(), "rev-parse", "--show-toplevel");
   const [command, ...options] = args;
   const messageIndex = options.indexOf("--message");
+  const rawMessage = messageIndex < 0 ? undefined : options[messageIndex + 1];
+  if (messageIndex >= 0 && (!rawMessage || rawMessage.startsWith("--"))) {
+    throw new Error("Provide a commit message after --message.");
+  }
   if (command === "backup") {
     const result = backup(cwd, {
       threadId: process.env.T3CODE_THREAD_ID,
@@ -172,7 +167,7 @@ function main(args = process.argv.slice(2)) {
         : `Backed up on GitHub: ${result.branch} (${result.commit.slice(0, 8)})`,
     );
   } else if (command === "save") {
-    const result = save(cwd, { message: messageIndex < 0 ? undefined : options[messageIndex + 1] });
+    const result = save(cwd, { message: rawMessage });
     console.log(
       `${result.alreadySaved ? "Already saved" : "Saved and pushed"}: ${result.branch} (${result.commit.slice(0, 8)})`,
     );
@@ -185,7 +180,7 @@ function main(args = process.argv.slice(2)) {
       version: options.find((arg) => !arg.startsWith("--")),
       validateOnly: options.includes("--check"),
     });
-  else throw new Error("Use save, status, sync, or release [version] [--check].");
+  else throw new Error("Use backup, save, status, sync, or release [version] [--check].");
 }
 
 module.exports = { save, sync };

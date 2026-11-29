@@ -33,6 +33,9 @@ function AgentRailContents() {
   const live = useAtomValue(liveShellEnvironmentIdsAtom);
   const providers = useAtomValue(sidebarProviderEntriesAtom);
   const projects = useProjects();
+  const projectsByKey = new Map(
+    projects.map((p) => [`${p.environmentId}\u0000${p.id}`, p] as const),
+  );
 
   return (
     <nav data-slot="agent-rail" {...workspaceAreaProps("sidebar", 0)} aria-label={gt("Threads")}>
@@ -54,9 +57,7 @@ function AgentRailContents() {
           const waiting = resolveBackgroundThreadRequest(thread).request !== null;
           const instance = thread.runtime?.providerInstanceId ?? thread.modelSelection.instanceId;
           const provider = providers.get(thread.environmentId)?.get(instance);
-          const project = projects.find(
-            (p) => p.environmentId === thread.environmentId && p.id === thread.projectId,
-          );
+          const project = projectsByKey.get(`${thread.environmentId}\u0000${thread.projectId}`);
           const label = [project?.title, thread.title, provider?.displayName ?? instance, status]
             .filter(Boolean)
             .join(" · ");

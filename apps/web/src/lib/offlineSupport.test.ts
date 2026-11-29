@@ -77,6 +77,7 @@ describe("Home Screen offline support", () => {
 
   it.each([
     ["/api/threads", "navigate", "GET"],
+    ["/mcp", "navigate", "GET"],
     ["/oauth/callback?code=private", "navigate", "GET"],
     ["/.well-known/openid-configuration", "navigate", "GET"],
     ["https://other.example/agents", "navigate", "GET"],

@@ -64,6 +64,7 @@ const make = Effect.gen(function* () {
   const projections = yield* ProjectionStore.ProjectionStoreV2;
   const observer = yield* RunFinalizationObserver;
   const refreshes = yield* FiberSet.make<void>();
+  const afterTurns = yield* FiberMap.make<string>();
 
   const finalize: RunFinalizationService["Service"]["finalize"] = Effect.fn(
     "RunFinalizationService.finalize",
@@ -87,11 +88,13 @@ const make = Effect.gen(function* () {
     if (cwd !== undefined) {
       if (
         scope?.kind === "root_run" &&
-        projection.runs.some((run) => run.id === input.runId && run.status === "completed")
+        projection.runs.some((run) => run.id === input.runId && run.status === "completed") &&
+        observer.afterTurn !== undefined
       ) {
-        yield* (
-          observer.afterTurn?.({ cwd, threadId: input.threadId, runId: input.runId }) ?? Effect.void
-        );
+        // Post-turn hooks run off the serialized thread lane so the next turn never waits on them.
+        yield* observer
+          .afterTurn({ cwd, threadId: input.threadId, runId: input.runId })
+          .pipe(FiberMap.run(afterTurns, cwd));
       }
       // The refresh only updates the display, so the thread's next turn must not wait for it.
       // Never replaced by a newer one: back-to-back turns would interrupt each before it publishes.
@@ -151,10 +154,7 @@ export const layerObserver = Layer.effect(
         turnHook.run(input).pipe(
           Effect.catchTags({
             ProjectTurnHookError: (error) =>
-              Effect.logWarning(
-                "Project source backup needs attention; local files are preserved",
-                error,
-              ),
+              Effect.logWarning("Project afterTurn hook failed; local files are preserved", error),
           }),
         ),
       ),

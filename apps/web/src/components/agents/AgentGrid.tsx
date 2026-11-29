@@ -17,18 +17,11 @@ import { Button } from "../ui/button";
 import { Input } from "../ui/input";
 import {
   filterWorkspaceRows,
+  workspaceStatusColors,
   type WorkspaceRow,
   type WorkspaceStatus,
 } from "../workspaces/workspaceOverview.logic";
 import { useAgentRows } from "./useAgentRows";
-
-const statusColors: Record<WorkspaceStatus, string> = {
-  attention: "bg-warning",
-  running: "bg-info",
-  review: "bg-success",
-  idle: "bg-muted-foreground/50",
-  done: "bg-muted-foreground/50",
-};
 
 function AgentElapsed({ startedAt }: { readonly startedAt: string }) {
   const gt = useGT();
@@ -41,7 +34,15 @@ function AgentElapsed({ startedAt }: { readonly startedAt: string }) {
   ) : null;
 }
 
-function AgentCard({ row, compact }: { readonly row: WorkspaceRow; readonly compact: boolean }) {
+function AgentCard({
+  row,
+  compact,
+  labels,
+}: {
+  readonly row: WorkspaceRow;
+  readonly compact: boolean;
+  readonly labels: Record<WorkspaceStatus, string>;
+}) {
   const gt = useGT();
   const providers = useAtomValue(sidebarProviderEntriesAtom);
   const live = useAtomValue(liveShellEnvironmentIdsAtom);
@@ -49,13 +50,6 @@ function AgentCard({ row, compact }: { readonly row: WorkspaceRow; readonly comp
   const instanceId = thread.runtime?.providerInstanceId ?? thread.modelSelection.instanceId;
   const provider = providers.get(thread.environmentId)?.get(instanceId);
   const connected = live.has(thread.environmentId);
-  const labels: Record<WorkspaceStatus, string> = {
-    attention: gt("Needs you"),
-    running: gt("Running"),
-    review: gt("Ready to review"),
-    idle: gt("Idle"),
-    done: gt("Done"),
-  };
   if (compact) {
     const statusLabel = connected
       ? status === "review"
@@ -78,7 +72,7 @@ function AgentCard({ row, compact }: { readonly row: WorkspaceRow; readonly comp
             {provider ? (
               <ProviderInstanceIcon {...provider} size="compact" />
             ) : (
-              <BotIcon className="size-4" />
+              <BotIcon aria-hidden="true" className="size-4" />
             )}
           </span>
           <h2 className="line-clamp-2 min-w-0 text-sm font-medium leading-5 tracking-tight">
@@ -92,7 +86,7 @@ function AgentCard({ row, compact }: { readonly row: WorkspaceRow; readonly comp
               aria-hidden="true"
               className={cn(
                 "size-1.5 shrink-0 rounded-full",
-                connected ? statusColors[status] : "bg-muted-foreground/50",
+                connected ? workspaceStatusColors[status] : "bg-muted-foreground/50",
               )}
             />
             <span className="truncate">{statusLabel}</span>
@@ -115,7 +109,7 @@ function AgentCard({ row, compact }: { readonly row: WorkspaceRow; readonly comp
           {provider ? (
             <ProviderInstanceIcon {...provider} size="compact" />
           ) : (
-            <BotIcon className="size-4" />
+            <BotIcon aria-hidden="true" className="size-4" />
           )}
         </span>
         <span className="truncate text-xs text-muted-foreground">
@@ -136,7 +130,7 @@ function AgentCard({ row, compact }: { readonly row: WorkspaceRow; readonly comp
         <span
           className={cn(
             "size-1.5 shrink-0 rounded-full",
-            connected ? statusColors[status] : "bg-muted-foreground/50",
+            connected ? workspaceStatusColors[status] : "bg-muted-foreground/50",
           )}
           aria-hidden="true"
         />
@@ -157,12 +151,26 @@ export default function AgentGrid() {
   const [query, setQuery] = useState("");
   const [limit, setLimit] = useState(12);
   const mobile = useMediaQuery("max-md");
-  const rows = filterWorkspaceRows(allRows, "", filter, query);
-  const labels = {
-    all: gt("All"),
+  const queryRows = filterWorkspaceRows(allRows, "", "all", query);
+  const counts = { all: queryRows.length, attention: 0, running: 0, review: 0 };
+  for (const row of queryRows) {
+    if (row.status === "attention" || row.status === "running" || row.status === "review") {
+      counts[row.status]++;
+    }
+  }
+  const rows = filter === "all" ? queryRows : queryRows.filter((row) => row.status === filter);
+  const statusLabels: Record<WorkspaceStatus, string> = {
     attention: gt("Needs you"),
     running: gt("Running"),
     review: gt("Ready to review"),
+    idle: gt("Idle"),
+    done: gt("Done"),
+  };
+  const filterLabels = {
+    all: gt("All"),
+    attention: statusLabels.attention,
+    running: statusLabels.running,
+    review: statusLabels.review,
   };
   return (
     <div className="scrollbar-gutter-both min-h-0 flex-1 overflow-y-auto overscroll-y-contain">
@@ -191,7 +199,7 @@ export default function AgentGrid() {
           data-workspace-glass=""
           role="group"
           aria-label={gt("Filter by status")}
-          className="my-4 flex w-fit max-w-full gap-1 overflow-x-auto overflow-y-hidden rounded-xl p-1 sm:my-6 sm:flex-wrap"
+          className="my-4 flex w-fit max-w-full flex-wrap gap-1 rounded-xl p-1 sm:my-6"
         >
           {(["all", "attention", "running", "review"] as const).map((status) => (
             <Button
@@ -204,12 +212,8 @@ export default function AgentGrid() {
                 setLimit(12);
               }}
             >
-              {mobile && status === "review" ? gt("Review") : labels[status]}{" "}
-              <span className="tabular-nums">
-                {status === "all"
-                  ? allRows.length
-                  : allRows.filter((row) => row.status === status).length}
-              </span>
+              {mobile && status === "review" ? gt("Review") : filterLabels[status]}{" "}
+              <span className="tabular-nums">{counts[status]}</span>
             </Button>
           ))}
         </div>
@@ -220,7 +224,7 @@ export default function AgentGrid() {
           >
             {rows.slice(0, limit).map((row) => (
               <li key={row.key} className="min-w-0">
-                <AgentCard row={row} compact={mobile} />
+                <AgentCard row={row} compact={mobile} labels={statusLabels} />
               </li>
             ))}
           </ul>
@@ -235,12 +239,12 @@ export default function AgentGrid() {
             </h2>
             <p className="mt-2 text-sm text-muted-foreground">
               {query || filter !== "all"
-                ? gt("Try another project, status, or search.")
+                ? gt("Try another status or search.")
                 : gt("Start a prompt to put your crew to work.")}
             </p>
             <div className="mt-6">
               <Button render={<Link to="/" />}>
-                <PlusIcon />
+                <PlusIcon aria-hidden="true" />
                 <T>New prompt</T>
               </Button>
             </div>

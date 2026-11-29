@@ -929,7 +929,13 @@ export const make = Effect.gen(function* () {
       }
       runFork(
         electronTheme.shouldUseDarkColors.pipe(
-          Effect.flatMap((dark) => syncWindowAppearance(window, true, dark, environment.platform)),
+          Effect.flatMap((dark) =>
+            electronWindow.syncAllAppearance((candidate, { titleBarOverlay }) =>
+              candidate === window
+                ? syncWindowAppearance(candidate, titleBarOverlay, dark, environment.platform)
+                : Effect.void,
+            ),
+          ),
         ),
       );
     });

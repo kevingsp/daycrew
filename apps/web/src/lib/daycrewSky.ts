@@ -1,5 +1,3 @@
-import "culori/css";
-import { converter, parse } from "culori/fn";
 import type { CSSProperties } from "react";
 
 export type DaycrewSkyPhase =
@@ -86,6 +84,16 @@ interface RgbColor {
   readonly b: number;
 }
 
+interface ParsedSkyStop {
+  readonly hour: number;
+  readonly top: RgbColor;
+  readonly base: RgbColor;
+  readonly light: RgbColor;
+  readonly x: number;
+  readonly y: number;
+  readonly reach: number;
+}
+
 interface OklchColor {
   readonly L: number;
   readonly C: number;
@@ -125,8 +133,6 @@ const DAYCREW_SKY_STOPS: readonly DaycrewSkyStop[] = [
   { hour: 22, top: "#100d24", base: "#30234b", light: "#9784b8", x: 97, y: 97, reach: 47 },
 ];
 
-const MIDNIGHT_SKY_STOP: DaycrewSkyStop = { ...DAYCREW_SKY_STOPS[0]!, hour: 24 };
-
 // Dusk-to-dawn adaptive accent anchors interpolated in OKLab across 24 hours.
 const ACCENT_STOPS: readonly AccentStop[] = [
   { hour: 0, L: 0.64, C: 0.13, h: 296 },
@@ -160,8 +166,8 @@ const LIGHT_GLASS_BASE_RGB: RgbColor = { r: 255, g: 255, b: 255 };
 const DARK_GLASS_BASE_RGB: RgbColor = { r: 12, g: 12, b: 14 };
 const LIGHT_SIDEBAR_RGB: RgbColor = { r: 250, g: 250, b: 250 };
 const DARK_SIDEBAR_RGB: RgbColor = { r: 12, g: 12, b: 14 };
-
-const convertToRgb = converter("rgb");
+const SKY_CACHE_LIMIT = 64;
+const skyResolutionCache = new Map<string, DaycrewSkyResolution>();
 
 function normalizeMinute(minute: number): number {
   if (!Number.isFinite(minute)) return 0;
@@ -177,25 +183,175 @@ function formatNumber(value: number, precision: number): string {
   return rounded.toFixed(precision).replace(/(?:\.0+|(?:(\.[0-9]*?)0+))$/, "$1");
 }
 
-function parseColorRgba(value: string): { rgb: RgbColor; alpha: number } | null {
-  const parsed = parse(value.trim());
-  if (!parsed) return null;
-  const converted = convertToRgb(parsed);
-  if (!converted) return null;
+function parseAlpha(raw: string | undefined): number {
+  if (!raw) return 1;
+  const trimmed = raw.trim();
+  if (trimmed.endsWith("%")) return clamp(Number.parseFloat(trimmed) / 100, 0, 1);
+  return clamp(Number.parseFloat(trimmed), 0, 1);
+}
+
+function parseOklabLinearRgb(
+  L: number,
+  a: number,
+  bb: number,
+): { r: number; g: number; b: number } {
+  const l = (L + 0.3963377774 * a + 0.2158037573 * bb) ** 3;
+  const m = (L - 0.1055613458 * a - 0.0638541728 * bb) ** 3;
+  const s = (L - 0.0894841775 * a - 1.291485548 * bb) ** 3;
   return {
-    rgb: {
-      r: clamp((converted.r ?? 0) * 255, 0, 255),
-      g: clamp((converted.g ?? 0) * 255, 0, 255),
-      b: clamp((converted.b ?? 0) * 255, 0, 255),
-    },
-    alpha: clamp(converted.alpha ?? 1, 0, 1),
+    r: 4.0767416621 * l - 3.3077115913 * m + 0.2309699292 * s,
+    g: -1.2684380046 * l + 2.6097574011 * m - 0.3413193965 * s,
+    b: -0.0041960863 * l - 0.7034186147 * m + 1.707614701 * s,
   };
+}
+
+function hexNibble(code: number): number {
+  if (code >= 48 && code <= 57) return code - 48;
+  if (code >= 97 && code <= 102) return code - 87;
+  if (code >= 65 && code <= 70) return code - 55;
+  return -1;
+}
+
+function parseColorRgba(value: string): { rgb: RgbColor; alpha: number } | null {
+  const trimmed = value.trim();
+  if (trimmed.charCodeAt(0) === 35 && trimmed.length === 7) {
+    const r1 = hexNibble(trimmed.charCodeAt(1));
+    const r2 = hexNibble(trimmed.charCodeAt(2));
+    const g1 = hexNibble(trimmed.charCodeAt(3));
+    const g2 = hexNibble(trimmed.charCodeAt(4));
+    const b1 = hexNibble(trimmed.charCodeAt(5));
+    const b2 = hexNibble(trimmed.charCodeAt(6));
+    if ((r1 | r2 | g1 | g2 | b1 | b2) >= 0) {
+      return {
+        rgb: { r: (r1 << 4) | r2, g: (g1 << 4) | g2, b: (b1 << 4) | b2 },
+        alpha: 1,
+      };
+    }
+  }
+  if (trimmed === "transparent") return { rgb: { r: 0, g: 0, b: 0 }, alpha: 0 };
+  const hex = /^#([0-9a-f]{3}|[0-9a-f]{4}|[0-9a-f]{6}|[0-9a-f]{8})$/i.exec(trimmed)?.[1];
+  if (hex) {
+    if (hex.length === 3 || hex.length === 4) {
+      return {
+        rgb: {
+          r: Number.parseInt(hex[0]! + hex[0]!, 16),
+          g: Number.parseInt(hex[1]! + hex[1]!, 16),
+          b: Number.parseInt(hex[2]! + hex[2]!, 16),
+        },
+        alpha: hex.length === 4 ? Number.parseInt(hex[3]! + hex[3]!, 16) / 255 : 1,
+      };
+    }
+    return {
+      rgb: {
+        r: Number.parseInt(hex.slice(0, 2), 16),
+        g: Number.parseInt(hex.slice(2, 4), 16),
+        b: Number.parseInt(hex.slice(4, 6), 16),
+      },
+      alpha: hex.length === 8 ? Number.parseInt(hex.slice(6, 8), 16) / 255 : 1,
+    };
+  }
+  const rgbMatch =
+    /^rgba?\(\s*([0-9.]+%?)[,\s]+([0-9.]+%?)[,\s]+([0-9.]+%?)(?:\s*[,/]\s*([0-9.]+%?))?\s*\)$/i.exec(
+      trimmed,
+    );
+  if (rgbMatch) {
+    const channel = (raw: string) =>
+      raw.endsWith("%")
+        ? clamp((Number.parseFloat(raw) / 100) * 255, 0, 255)
+        : clamp(Number.parseFloat(raw), 0, 255);
+    return {
+      rgb: {
+        r: channel(rgbMatch[1]!),
+        g: channel(rgbMatch[2]!),
+        b: channel(rgbMatch[3]!),
+      },
+      alpha: parseAlpha(rgbMatch[4]),
+    };
+  }
+  const srgbMatch =
+    /^color\(\s*srgb\s+([-0-9.]+%?)\s+([-0-9.]+%?)\s+([-0-9.]+%?)(?:\s*\/\s*([0-9.]+%?))?\s*\)$/i.exec(
+      trimmed,
+    );
+  if (srgbMatch) {
+    const channel = (raw: string) =>
+      raw.endsWith("%")
+        ? clamp((Number.parseFloat(raw) / 100) * 255, 0, 255)
+        : clamp(Number.parseFloat(raw) * 255, 0, 255);
+    return {
+      rgb: {
+        r: channel(srgbMatch[1]!),
+        g: channel(srgbMatch[2]!),
+        b: channel(srgbMatch[3]!),
+      },
+      alpha: parseAlpha(srgbMatch[4]),
+    };
+  }
+  const oklchMatch =
+    /^oklch\(\s*([-0-9.]+%?)\s+([-0-9.]+%?)\s+([-0-9.]+(?:deg|rad|turn)?|none)(?:\s*\/\s*([0-9.]+%?))?\s*\)$/i.exec(
+      trimmed,
+    );
+  if (oklchMatch) {
+    const rawL = oklchMatch[1]!;
+    const rawC = oklchMatch[2]!;
+    const rawH = oklchMatch[3]!.toLowerCase();
+    const L = rawL.endsWith("%") ? Number.parseFloat(rawL) / 100 : Number.parseFloat(rawL);
+    const C = rawC.endsWith("%") ? (Number.parseFloat(rawC) / 100) * 0.4 : Number.parseFloat(rawC);
+    let h = 0;
+    if (rawH !== "none") {
+      if (rawH.endsWith("rad")) h = (Number.parseFloat(rawH) * 180) / Math.PI;
+      else if (rawH.endsWith("turn")) h = Number.parseFloat(rawH) * 360;
+      else h = Number.parseFloat(rawH);
+    }
+    const linear = oklchToLinearRgb({ L, C, h });
+    return {
+      rgb: {
+        r: linearToSrgb(linear.r),
+        g: linearToSrgb(linear.g),
+        b: linearToSrgb(linear.b),
+      },
+      alpha: parseAlpha(oklchMatch[4]),
+    };
+  }
+  const oklabMatch =
+    /^oklab\(\s*([-0-9.]+%?)\s+([-0-9.]+%?)\s+([-0-9.]+%?)(?:\s*\/\s*([0-9.]+%?))?\s*\)$/i.exec(
+      trimmed,
+    );
+  if (oklabMatch) {
+    const rawL = oklabMatch[1]!;
+    const rawA = oklabMatch[2]!;
+    const rawB = oklabMatch[3]!;
+    const L = rawL.endsWith("%") ? Number.parseFloat(rawL) / 100 : Number.parseFloat(rawL);
+    const a = rawA.endsWith("%") ? (Number.parseFloat(rawA) / 100) * 0.4 : Number.parseFloat(rawA);
+    const b = rawB.endsWith("%") ? (Number.parseFloat(rawB) / 100) * 0.4 : Number.parseFloat(rawB);
+    const linear = parseOklabLinearRgb(L, a, b);
+    return {
+      rgb: {
+        r: linearToSrgb(linear.r),
+        g: linearToSrgb(linear.g),
+        b: linearToSrgb(linear.b),
+      },
+      alpha: parseAlpha(oklabMatch[4]),
+    };
+  }
+  return null;
 }
 
 function parseHexRgb(hex: string): RgbColor {
   const parsed = parseColorRgba(hex);
   return parsed ? parsed.rgb : { r: 0, g: 0, b: 0 };
 }
+
+const PARSED_SKY_STOPS: readonly ParsedSkyStop[] = DAYCREW_SKY_STOPS.map((stop) => ({
+  hour: stop.hour,
+  top: parseHexRgb(stop.top),
+  base: parseHexRgb(stop.base),
+  light: parseHexRgb(stop.light),
+  x: stop.x,
+  y: stop.y,
+  reach: stop.reach,
+}));
+
+const MIDNIGHT_SKY_STOP: ParsedSkyStop = { ...PARSED_SKY_STOPS[0]!, hour: 24 };
 
 function rgbToHex(color: RgbColor): string {
   const toByte = (channel: number) =>
@@ -221,8 +377,17 @@ function mixRgb(base: RgbColor, overlay: RgbColor, amount: number): RgbColor {
   };
 }
 
+const SRGB_TO_LINEAR_LUT = Float64Array.from({ length: 256 }, (_, value) => {
+  const c = value / 255;
+  return c <= 0.04045 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4;
+});
+
 function srgbToLinear(channel: number): number {
-  const c = clamp(channel / 255, 0, 1);
+  if (channel <= 0) return 0;
+  if (channel >= 255) return 1;
+  const rounded = channel | 0;
+  if (rounded === channel) return SRGB_TO_LINEAR_LUT[rounded]!;
+  const c = channel / 255;
   return c <= 0.04045 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4;
 }
 
@@ -237,12 +402,12 @@ function relativeLuminance(color: RgbColor): number {
   );
 }
 
+function contrastFromLuminance(l1: number, l2: number): number {
+  return l1 >= l2 ? (l1 + 0.05) / (l2 + 0.05) : (l2 + 0.05) / (l1 + 0.05);
+}
+
 function contrastRatioRgb(first: RgbColor, second: RgbColor): number {
-  const l1 = relativeLuminance(first);
-  const l2 = relativeLuminance(second);
-  const lighter = Math.max(l1, l2);
-  const darker = Math.min(l1, l2);
-  return (lighter + 0.05) / (darker + 0.05);
+  return contrastFromLuminance(relativeLuminance(first), relativeLuminance(second));
 }
 
 export function compositeSkyColor(foreground: string, background: string): string {
@@ -277,48 +442,38 @@ function oklabToOklch(color: OklabColor): OklchColor {
 
 function oklchToLinearRgb({ L, C, h }: OklchColor): { r: number; g: number; b: number } {
   const hr = (h * Math.PI) / 180;
-  const a = C * Math.cos(hr);
-  const bb = C * Math.sin(hr);
-  const l = (L + 0.3963377774 * a + 0.2158037573 * bb) ** 3;
-  const m = (L - 0.1055613458 * a - 0.0638541728 * bb) ** 3;
-  const s = (L - 0.0894841775 * a - 1.291485548 * bb) ** 3;
-  return {
-    r: 4.0767416621 * l - 3.3077115913 * m + 0.2309699292 * s,
-    g: -1.2684380046 * l + 2.6097574011 * m - 0.3413193965 * s,
-    b: -0.0041960863 * l - 0.7034186147 * m + 1.707614701 * s,
-  };
+  return parseOklabLinearRgb(L, C * Math.cos(hr), C * Math.sin(hr));
 }
 
-function mapOklchToSrgbGamut(color: OklchColor): OklchColor {
-  const inGamut = (C: number) => {
-    const linear = oklchToLinearRgb({ ...color, C });
-    return (
-      linear.r >= -0.0001 &&
-      linear.r <= 1.0001 &&
-      linear.g >= -0.0001 &&
-      linear.g <= 1.0001 &&
-      linear.b >= -0.0001 &&
-      linear.b <= 1.0001
-    );
-  };
-  if (inGamut(color.C)) return color;
-  let low = 0;
-  let high = color.C;
-  for (let step = 0; step < 18; step += 1) {
-    const mid = (low + high) / 2;
-    if (inGamut(mid)) low = mid;
-    else high = mid;
+function oklchTrigToRgb(L: number, C: number, cosH: number, sinH: number): RgbColor {
+  let linear = parseOklabLinearRgb(L, C * cosH, C * sinH);
+  const isInGamut = (rgb: { r: number; g: number; b: number }) =>
+    rgb.r >= -0.0001 &&
+    rgb.r <= 1.0001 &&
+    rgb.g >= -0.0001 &&
+    rgb.g <= 1.0001 &&
+    rgb.b >= -0.0001 &&
+    rgb.b <= 1.0001;
+  if (!isInGamut(linear)) {
+    let low = 0;
+    let high = C;
+    for (let step = 0; step < 18; step += 1) {
+      const mid = (low + high) / 2;
+      if (isInGamut(parseOklabLinearRgb(L, mid * cosH, mid * sinH))) low = mid;
+      else high = mid;
+    }
+    linear = parseOklabLinearRgb(L, low * cosH, low * sinH);
   }
-  return { ...color, C: low };
-}
-
-function oklchToRgb(color: OklchColor): RgbColor {
-  const linear = oklchToLinearRgb(mapOklchToSrgbGamut(color));
   return {
     r: linearToSrgb(linear.r),
     g: linearToSrgb(linear.g),
     b: linearToSrgb(linear.b),
   };
+}
+
+function oklchToRgb(color: OklchColor): RgbColor {
+  const hr = (color.h * Math.PI) / 180;
+  return oklchTrigToRgb(color.L, color.C, Math.cos(hr), Math.sin(hr));
 }
 
 function solveOklchLightness(
@@ -327,16 +482,28 @@ function solveOklchLightness(
   minContrast: number,
   direction: "lighter" | "darker",
 ): OklchColor {
-  const contrastOf = (candidate: OklchColor) => {
-    const rgb = oklchToRgb(candidate);
-    return Math.min(...surfaces.map((surface) => contrastRatioRgb(rgb, surface)));
+  const hr = (base.h * Math.PI) / 180;
+  const cosH = Math.cos(hr);
+  const sinH = Math.sin(hr);
+  let minSurfaceLum = Number.POSITIVE_INFINITY;
+  let maxSurfaceLum = Number.NEGATIVE_INFINITY;
+  for (const surface of surfaces) {
+    const lum = relativeLuminance(surface);
+    if (lum < minSurfaceLum) minSurfaceLum = lum;
+    if (lum > maxSurfaceLum) maxSurfaceLum = lum;
+  }
+  const contrastAtL = (L: number) => {
+    const lum = relativeLuminance(oklchTrigToRgb(L, base.C, cosH, sinH));
+    const cMin = contrastFromLuminance(lum, minSurfaceLum);
+    const cMax = contrastFromLuminance(lum, maxSurfaceLum);
+    return cMin < cMax ? cMin : cMax;
   };
-  if (contrastOf(base) >= minContrast) return base;
+  if (contrastAtL(base.L) >= minContrast) return base;
   let low = direction === "lighter" ? base.L : 0;
   let high = direction === "lighter" ? 1 : base.L;
   for (let step = 0; step < 20; step += 1) {
     const mid = (low + high) / 2;
-    if (contrastOf({ ...base, L: mid }) >= minContrast) {
+    if (contrastAtL(mid) >= minContrast) {
       if (direction === "lighter") high = mid;
       else low = mid;
     } else if (direction === "lighter") {
@@ -438,8 +605,10 @@ export function readDaycrewSkyMinuteOverride(): number | null {
   if (typeof globalOverride === "number" && Number.isFinite(globalOverride)) {
     return normalizeMinute(globalOverride);
   }
+  const search = window.location?.search;
+  if (!search || !search.includes("skyMinute")) return null;
   try {
-    const param = new URLSearchParams(window.location.search).get("skyMinute");
+    const param = new URLSearchParams(search).get("skyMinute");
     if (param !== null && param.trim() !== "") {
       const parsed = Number(param);
       if (Number.isFinite(parsed)) {
@@ -457,19 +626,19 @@ export function resolveDaycrewSky(
   appearance: DaycrewSkyAppearance = "light",
 ): DaycrewSkyResolution {
   const normalizedMinute = normalizeMinute(minute);
+  const cacheKey = `${normalizedMinute}:${appearance}`;
+  const cached = skyResolutionCache.get(cacheKey);
+  if (cached) return cached;
+
   const hour = normalizedMinute / 60;
-  const index = DAYCREW_SKY_STOPS.findLastIndex((stop) => stop.hour <= hour);
-  const from = DAYCREW_SKY_STOPS[Math.max(0, index)]!;
-  const to = DAYCREW_SKY_STOPS[index + 1] ?? MIDNIGHT_SKY_STOP;
+  const index = PARSED_SKY_STOPS.findLastIndex((stop) => stop.hour <= hour);
+  const from = PARSED_SKY_STOPS[Math.max(0, index)]!;
+  const to = PARSED_SKY_STOPS[index + 1] ?? MIDNIGHT_SKY_STOP;
   const fraction = clamp((hour - from.hour) / (to.hour - from.hour), 0, 1);
 
   const darkTint = appearance === "dark" ? 0.14 : 0;
   const skyColor = (role: "top" | "base" | "light") =>
-    mixRgb(
-      mixRgb(parseHexRgb(from[role]), parseHexRgb(to[role]), fraction),
-      DARK_SCRIM_RGB,
-      darkTint,
-    );
+    mixRgb(mixRgb(from[role], to[role], fraction), DARK_SCRIM_RGB, darkTint);
   const rawTopRgb = skyColor("top");
   const rawBaseRgb = skyColor("base");
   const rawLightRgb = skyColor("light");
@@ -677,7 +846,7 @@ export function resolveDaycrewSky(
     "--sky-diff-blue-ink": timelineInk(254),
   };
 
-  return {
+  const resolution: DaycrewSkyResolution = {
     minute: normalizedMinute,
     phase,
     polarity,
@@ -709,4 +878,10 @@ export function resolveDaycrewSky(
     tokens,
     style: { ...tokens, "--sky-focus-ring": tokens["--sky-glass-focus-ring"] } as CSSProperties,
   };
+  if (skyResolutionCache.size >= SKY_CACHE_LIMIT) {
+    const oldest = skyResolutionCache.keys().next().value;
+    if (oldest !== undefined) skyResolutionCache.delete(oldest);
+  }
+  skyResolutionCache.set(cacheKey, resolution);
+  return resolution;
 }
