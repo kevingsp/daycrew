@@ -183,9 +183,37 @@ function formatNumber(value: number, precision: number): string {
   return rounded.toFixed(precision).replace(/(?:\.0+|(?:(\.[0-9]*?)0+))$/, "$1");
 }
 
+const CSS_NUMBER_PATTERN = String.raw`[+-]?(?:\d+\.?\d*|\.\d+)(?:e[+-]?\d+)?`;
+const CSS_CHANNEL_PATTERN = `(?:${CSS_NUMBER_PATTERN}%?|none)`;
+const CSS_ANGLE_PATTERN = `(?:${CSS_NUMBER_PATTERN}(?:deg|rad|grad|turn)?|none)`;
+const RGB_COLOR_RE = new RegExp(
+  `^rgba?\\(\\s*(${CSS_CHANNEL_PATTERN})[,\\s]+(${CSS_CHANNEL_PATTERN})[,\\s]+(${CSS_CHANNEL_PATTERN})(?:\\s*[,/]\\s*(${CSS_CHANNEL_PATTERN}))?\\s*\\)$`,
+  "i",
+);
+const SRGB_COLOR_RE = new RegExp(
+  `^color\\(\\s*srgb\\s+(${CSS_CHANNEL_PATTERN})\\s+(${CSS_CHANNEL_PATTERN})\\s+(${CSS_CHANNEL_PATTERN})(?:\\s*\\/\\s*(${CSS_CHANNEL_PATTERN}))?\\s*\\)$`,
+  "i",
+);
+const OKLCH_COLOR_RE = new RegExp(
+  `^oklch\\(\\s*(${CSS_CHANNEL_PATTERN})\\s+(${CSS_CHANNEL_PATTERN})\\s+(${CSS_ANGLE_PATTERN})(?:\\s*\\/\\s*(${CSS_CHANNEL_PATTERN}))?\\s*\\)$`,
+  "i",
+);
+const OKLAB_COLOR_RE = new RegExp(
+  `^oklab\\(\\s*(${CSS_CHANNEL_PATTERN})\\s+(${CSS_CHANNEL_PATTERN})\\s+(${CSS_CHANNEL_PATTERN})(?:\\s*\\/\\s*(${CSS_CHANNEL_PATTERN}))?\\s*\\)$`,
+  "i",
+);
+
+function parseCssChannel(raw: string, percentScale: number, rawScale = 1): number {
+  const trimmed = raw.trim().toLowerCase();
+  if (trimmed === "none") return 0;
+  if (trimmed.endsWith("%")) return (Number.parseFloat(trimmed) / 100) * percentScale;
+  return Number.parseFloat(trimmed) * rawScale;
+}
+
 function parseAlpha(raw: string | undefined): number {
   if (!raw) return 1;
-  const trimmed = raw.trim();
+  const trimmed = raw.trim().toLowerCase();
+  if (trimmed === "none") return 0;
   if (trimmed.endsWith("%")) return clamp(Number.parseFloat(trimmed) / 100, 0, 1);
   return clamp(Number.parseFloat(trimmed), 0, 1);
 }
@@ -250,55 +278,37 @@ function parseColorRgba(value: string): { rgb: RgbColor; alpha: number } | null 
       alpha: hex.length === 8 ? Number.parseInt(hex.slice(6, 8), 16) / 255 : 1,
     };
   }
-  const rgbMatch =
-    /^rgba?\(\s*([0-9.]+%?)[,\s]+([0-9.]+%?)[,\s]+([0-9.]+%?)(?:\s*[,/]\s*([0-9.]+%?))?\s*\)$/i.exec(
-      trimmed,
-    );
+  const rgbMatch = RGB_COLOR_RE.exec(trimmed);
   if (rgbMatch) {
-    const channel = (raw: string) =>
-      raw.endsWith("%")
-        ? clamp((Number.parseFloat(raw) / 100) * 255, 0, 255)
-        : clamp(Number.parseFloat(raw), 0, 255);
     return {
       rgb: {
-        r: channel(rgbMatch[1]!),
-        g: channel(rgbMatch[2]!),
-        b: channel(rgbMatch[3]!),
+        r: clamp(parseCssChannel(rgbMatch[1]!, 255, 1), 0, 255),
+        g: clamp(parseCssChannel(rgbMatch[2]!, 255, 1), 0, 255),
+        b: clamp(parseCssChannel(rgbMatch[3]!, 255, 1), 0, 255),
       },
       alpha: parseAlpha(rgbMatch[4]),
     };
   }
-  const srgbMatch =
-    /^color\(\s*srgb\s+([-0-9.]+%?)\s+([-0-9.]+%?)\s+([-0-9.]+%?)(?:\s*\/\s*([0-9.]+%?))?\s*\)$/i.exec(
-      trimmed,
-    );
+  const srgbMatch = SRGB_COLOR_RE.exec(trimmed);
   if (srgbMatch) {
-    const channel = (raw: string) =>
-      raw.endsWith("%")
-        ? clamp((Number.parseFloat(raw) / 100) * 255, 0, 255)
-        : clamp(Number.parseFloat(raw) * 255, 0, 255);
     return {
       rgb: {
-        r: channel(srgbMatch[1]!),
-        g: channel(srgbMatch[2]!),
-        b: channel(srgbMatch[3]!),
+        r: clamp(parseCssChannel(srgbMatch[1]!, 255, 255), 0, 255),
+        g: clamp(parseCssChannel(srgbMatch[2]!, 255, 255), 0, 255),
+        b: clamp(parseCssChannel(srgbMatch[3]!, 255, 255), 0, 255),
       },
       alpha: parseAlpha(srgbMatch[4]),
     };
   }
-  const oklchMatch =
-    /^oklch\(\s*([-0-9.]+%?)\s+([-0-9.]+%?)\s+([-0-9.]+(?:deg|rad|turn)?|none)(?:\s*\/\s*([0-9.]+%?))?\s*\)$/i.exec(
-      trimmed,
-    );
+  const oklchMatch = OKLCH_COLOR_RE.exec(trimmed);
   if (oklchMatch) {
-    const rawL = oklchMatch[1]!;
-    const rawC = oklchMatch[2]!;
+    const L = parseCssChannel(oklchMatch[1]!, 1, 1);
+    const C = parseCssChannel(oklchMatch[2]!, 0.4, 1);
     const rawH = oklchMatch[3]!.toLowerCase();
-    const L = rawL.endsWith("%") ? Number.parseFloat(rawL) / 100 : Number.parseFloat(rawL);
-    const C = rawC.endsWith("%") ? (Number.parseFloat(rawC) / 100) * 0.4 : Number.parseFloat(rawC);
     let h = 0;
     if (rawH !== "none") {
       if (rawH.endsWith("rad")) h = (Number.parseFloat(rawH) * 180) / Math.PI;
+      else if (rawH.endsWith("grad")) h = Number.parseFloat(rawH) * 0.9;
       else if (rawH.endsWith("turn")) h = Number.parseFloat(rawH) * 360;
       else h = Number.parseFloat(rawH);
     }
@@ -312,17 +322,11 @@ function parseColorRgba(value: string): { rgb: RgbColor; alpha: number } | null 
       alpha: parseAlpha(oklchMatch[4]),
     };
   }
-  const oklabMatch =
-    /^oklab\(\s*([-0-9.]+%?)\s+([-0-9.]+%?)\s+([-0-9.]+%?)(?:\s*\/\s*([0-9.]+%?))?\s*\)$/i.exec(
-      trimmed,
-    );
+  const oklabMatch = OKLAB_COLOR_RE.exec(trimmed);
   if (oklabMatch) {
-    const rawL = oklabMatch[1]!;
-    const rawA = oklabMatch[2]!;
-    const rawB = oklabMatch[3]!;
-    const L = rawL.endsWith("%") ? Number.parseFloat(rawL) / 100 : Number.parseFloat(rawL);
-    const a = rawA.endsWith("%") ? (Number.parseFloat(rawA) / 100) * 0.4 : Number.parseFloat(rawA);
-    const b = rawB.endsWith("%") ? (Number.parseFloat(rawB) / 100) * 0.4 : Number.parseFloat(rawB);
+    const L = parseCssChannel(oklabMatch[1]!, 1, 1);
+    const a = parseCssChannel(oklabMatch[2]!, 0.4, 1);
+    const b = parseCssChannel(oklabMatch[3]!, 0.4, 1);
     const linear = parseOklabLinearRgb(L, a, b);
     return {
       rgb: {
