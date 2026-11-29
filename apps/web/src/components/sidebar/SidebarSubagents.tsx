@@ -70,6 +70,7 @@ export function SidebarSubagents({
                 nativeButton={false}
                 render={
                   <Link
+                    role="link"
                     to="/$environmentId/$threadId"
                     params={buildThreadRouteParams(entry.target)}
                     onClick={onOpenThread}
