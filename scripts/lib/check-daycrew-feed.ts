@@ -131,7 +131,7 @@ export async function checkDaycrewFeed(
   const after = await card.boundingBox();
   NodeAssert.ok(
     before && after && Math.abs(before.y - after.y) <= 2,
-    "Selected card moved vertically",
+    `Selected card moved vertically at ${width}px from ${before?.y} to ${after?.y}`,
   );
   await measure("screenshot", async () => {
     await page.screenshot({ path: NodePath.join(artifacts, `columns-${width}.png`) });

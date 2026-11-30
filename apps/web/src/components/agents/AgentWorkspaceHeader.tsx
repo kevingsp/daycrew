@@ -29,11 +29,11 @@ export function AgentWorkspaceHeader({
   const messages = useMessages();
   return (
     <header data-agent-workspace-header="" className="mb-6 flex flex-col gap-4 sm:gap-6">
-      <div className="flex flex-wrap items-end justify-between gap-4">
+      <div className="grid items-end gap-4 sm:grid-cols-[minmax(0,1fr)_minmax(0,40%)]">
         <h1 data-workspace-title="">
           <T>Your crew</T>
         </h1>
-        <div className="w-full sm:w-64">
+        <div className="w-full min-w-0 sm:max-w-64 sm:justify-self-end">
           <Input
             type="search"
             surface="glass"
@@ -48,7 +48,7 @@ export function AgentWorkspaceHeader({
         data-workspace-glass=""
         role="group"
         aria-label={gt("Filter by status")}
-        className="flex w-fit max-w-full gap-1 overflow-x-auto overflow-y-hidden rounded-xl p-1"
+        className="flex w-fit max-w-full gap-1 overflow-x-auto overflow-y-hidden rounded-xl p-1 [scrollbar-width:none]"
       >
         {(["all", "attention", "review", "progress"] as const).map((status) => (
           <Button
