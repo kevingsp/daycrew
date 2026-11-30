@@ -302,8 +302,8 @@ try {
       );
       await page.emulateMedia({ reducedMotion: "reduce" });
       await page
-        .locator(".feed-card")
-        .first()
+        .getByRole("article")
+        .filter({ has: page.getByRole("heading", { name: "Release launch check", exact: true }) })
         .getByRole("link", { name: "Review diff", exact: true })
         .click();
       NodeAssert.equal(

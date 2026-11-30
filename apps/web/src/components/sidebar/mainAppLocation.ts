@@ -24,7 +24,15 @@ let mainAppHref: string | null = null;
 let appModalReturnHref: string | null = null;
 let appModalReturnHistoryIndex: number | null = null;
 let appModalReturnThreadTarget: ThreadRouteTarget | null = null;
+export type WorkspacePage = "agents-list" | "agents-grid" | "workspaces" | null;
+let appModalReturnWorkspacePage: WorkspacePage = null;
 let initialHistoryIndex = 0;
+
+export function workspacePageForLocation(pathname: string, search: object): WorkspacePage {
+  if (/^\/feed(?:\/|$)/.test(pathname))
+    return "view" in search && search.view === "grid" ? "agents-grid" : "agents-list";
+  return pathname === "/workspaces" ? "workspaces" : null;
+}
 
 /** Remembers where Settings, Usage, and the utility pages lead back to. */
 export function startMainAppLocationTracking(router: AnyRouter): () => void {
@@ -34,6 +42,7 @@ export function startMainAppLocationTracking(router: AnyRouter): () => void {
     if (isAppModalPage(pathname) || SHELL_LESS_PATHS.has(pathname)) return;
     const href = withoutAssistantCitationHash(router.state.location.href);
     appModalReturnHref = href;
+    appModalReturnWorkspacePage = workspacePageForLocation(pathname, router.state.location.search);
     // Only an entry that is exactly the return location can be stepped back to.
     appModalReturnHistoryIndex =
       href === router.state.location.href ? router.state.location.state.__TSR_index : null;
@@ -49,6 +58,10 @@ export function startMainAppLocationTracking(router: AnyRouter): () => void {
 /** The thread Settings or Usage opened over, for views mounted while the modal is open. */
 export function getAppModalReturnThreadTarget() {
   return appModalReturnThreadTarget;
+}
+
+export function getAppModalReturnWorkspacePage() {
+  return appModalReturnWorkspacePage;
 }
 
 export function useNavigateToMainApp() {

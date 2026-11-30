@@ -62,6 +62,7 @@ export const SidebarChromeHeader = memo(function SidebarChromeHeader({
 
   return (
     <div
+      data-sidebar-stage={backdropVariant ?? undefined}
       className={cn(
         "relative flex h-[var(--workspace-topbar-height)] shrink-0 flex-row items-center gap-2 pr-3",
         isElectron && "drag-region",
@@ -193,7 +194,7 @@ function SidebarBrand({ onBackdrop }: { onBackdrop: boolean }) {
       aria-label={gt("Daycrew home")}
       className={cn(
         "relative z-10 ml-[max(calc(var(--sidebar-content-inset)+var(--sidebar-row-content-inset)),var(--workspace-controls-left))] hidden h-7 w-fit min-w-0 shrink-0 items-center overflow-hidden rounded-lg outline-hidden ring-ring focus-visible:ring-2 focus-visible:ring-inset md:flex",
-        onBackdrop ? "text-white" : "text-foreground",
+        onBackdrop ? "text-(--stage-brand-ink,white)" : "text-foreground",
       )}
       to="/"
     >
@@ -209,7 +210,7 @@ function SidebarBrandMark({ onBackdrop }: { onBackdrop: boolean }) {
       <span
         className={cn(
           "truncate [text-box:trim-both_cap_alphabetic] supports-[text-box:trim-both_cap_alphabetic]:py-1",
-          onBackdrop ? "text-white" : "text-foreground",
+          onBackdrop ? "text-(--stage-brand-ink,white)" : "text-foreground",
         )}
       >
         {/* oxlint-disable-next-line t3code/no-untranslated-copy -- product wordmark */}

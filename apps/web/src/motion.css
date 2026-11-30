@@ -41,8 +41,7 @@
   }
 
   /* Tactile card feedback using composite/color properties only (no box-shadow transitions). */
-  [data-agent-card],
-  .feed-card {
+  [data-agent-card] {
     transition:
       transform var(--duration-micro) var(--ease-spring-snappy),
       border-color var(--duration-micro) var(--ease-spring-snappy),
@@ -50,15 +49,13 @@
   }
 
   @media (hover: hover) {
-    [data-agent-card]:hover,
-    .feed-card:hover {
+    [data-agent-card]:hover {
       transform: translateY(-1px);
       border-color: var(--sky-accent-border, var(--border));
     }
   }
 
-  [data-agent-card]:active,
-  .feed-card:active {
+  [data-agent-card]:active {
     transform: scale(0.992);
   }
 
@@ -216,7 +213,7 @@
   }
 
   [data-agent-card],
-  .feed-card,
+  .feed-task-row,
   [data-slot="agent-rail"],
   [data-slot="agent-rail"] a,
   [data-scroll-to-end],
@@ -229,8 +226,8 @@
 
   [data-agent-card]:hover,
   [data-agent-card]:active,
-  .feed-card:hover,
-  .feed-card:active,
+  .feed-task-row:hover,
+  .feed-task-row:active,
   [data-slot="agent-rail"] a:hover,
   [data-slot="agent-rail"] a:active,
   [data-scroll-to-end]:hover,

@@ -12268,7 +12268,6 @@
   "dd6712abc42e8805": "Responder a esta tarefa…",
   "90bf1723da8ca816": "Enviar resposta",
   "545c38cd2e1cbe1d": "Feed de tarefas",
-  "485670e169e9ee4d": "Filtrar atividade",
   "01723ffeb20db412": "Detalhes da tarefa",
   "b4013dbb802089b2": "Fechar detalhes",
   "63fd69e99ff73009": "Revisar com Claude",
@@ -12300,6 +12299,5 @@
   "0275e0f0d098aa99": "Salvar pasta",
   "01ddd2fbcb97afb7": "Tente outro status ou outra busca.",
   "3906680ee35596aa": "{count, plural, one {{count} agente ativo} other {{count} agentes ativos}}",
-  "7ca7c67ddff5a799": "Revisar este diff",
-  "97adda4c2a748675": "Carregando"
+  "7ca7c67ddff5a799": "Revisar este diff"
 }

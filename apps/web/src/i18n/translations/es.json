@@ -12264,7 +12264,6 @@
   "dd6712abc42e8805": "Responder a esta tarea…",
   "90bf1723da8ca816": "Enviar respuesta",
   "545c38cd2e1cbe1d": "Actividad de tareas",
-  "485670e169e9ee4d": "Filtrar actividad",
   "01723ffeb20db412": "Detalles de la tarea",
   "b4013dbb802089b2": "Cerrar detalles",
   "63fd69e99ff73009": "Revisar con Claude",
@@ -12296,6 +12295,5 @@
   "0275e0f0d098aa99": "Guardar carpeta",
   "01ddd2fbcb97afb7": "Prueba con otro estado o búsqueda.",
   "3906680ee35596aa": "{count, plural, one {{count} agente activo} other {{count} agentes activos}}",
-  "7ca7c67ddff5a799": "Revisar este diff",
-  "97adda4c2a748675": "Cargando"
+  "7ca7c67ddff5a799": "Revisar este diff"
 }

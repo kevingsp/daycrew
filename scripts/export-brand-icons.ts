@@ -100,8 +100,8 @@ const exportIcons = Effect.fn("exportBrandIcons")(function* (check: boolean, and
       outputs.set(assets.universal, universal);
       outputs.set(assets.mac, mac);
       outputs.set(assets.windows, encodePngIco(icoImages));
-      const favicon16 = icoImages[0];
-      const favicon32 = icoImages[2];
+      const favicon16 = icoImages.find((image) => image.size === 16);
+      const favicon32 = icoImages.find((image) => image.size === 32);
       if (!favicon16 || !favicon32) {
         return yield* Effect.die(new Error("Missing expected 16px or 32px Windows icon sizes"));
       }

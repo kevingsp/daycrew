@@ -13,4 +13,6 @@
 
 The workspace sky uses softened versions of these colors. Light appearance favors cream and gold by day. Dark appearance deepens the same cycle toward midnight. Foreground and focus colors adapt to the rendered background.
 
+In light appearance, the Dev header uses a pale sun (`#f4bf61`) over cream (`#fff8ef`) and warm eggshell (`#efe3ca`). Rail selections use a translucent eggshell glass surface, a soft cream sheen, faint violet refraction, and violet ink (`#282437`). The light settles briefly without moving the label. These are softened shades of the relay's goldenrod and violet; the dark Dev horizon keeps its original palette.
+
 Run `vp run icons:export` to regenerate the web, desktop, and mobile assets from the SVGs. Run `vp run icons:check` to verify the tracked exports. The exporter keeps a transparent safe area on macOS and separate foreground and background layers for Android launcher masks.

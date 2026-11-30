@@ -8,7 +8,7 @@ import * as NodeOS from "node:os";
 import * as NodePath from "node:path";
 import * as NodeSqlite from "node:sqlite";
 import { chromium } from "playwright-core";
-import { checkDaycrewFeed } from "./lib/check-daycrew-feed.ts";
+import { checkDaycrewFeed, waitForDaycrewFeedMotion } from "./lib/check-daycrew-feed.ts";
 
 const repo = NodePath.resolve(import.meta.dirname, "..");
 const cli = NodePath.join(repo, "apps/server/dist/bin.mjs");
@@ -228,31 +228,23 @@ async function check() {
   const waiting = rail.locator('[data-attention="true"]');
   await waiting.nth(1).waitFor();
   NodeAssert.equal(await waiting.count(), 2);
-  const cards = page.locator(".feed-card");
+  const cards = page.locator(".feed-task-row");
   await cards.nth(19).waitFor();
   NodeAssert.equal(await cards.count(), 20);
   await page.getByRole("button", { name: "Show more" }).click();
   const deepCard = cards.nth(34);
+  await deepCard.getByRole("heading").getByRole("button").click();
   await deepCard.getByRole("button", { name: "Reply", exact: true }).click();
   const editor = deepCard.getByRole("textbox");
   await editor.fill("Return to this draft");
-  const settleFeed = () =>
-    page.locator(".feed-layout").evaluate((el) =>
-      Promise.all(
-        el
-          .getAnimations({ subtree: true })
-          .filter((a) => a.effect?.getTiming().iterations !== Infinity)
-          .map((a) => a.finished.catch(() => {})),
-      ).then(() => undefined),
-    );
-  await settleFeed();
+  await waitForDaycrewFeedMotion(page);
   const top = await editor.evaluate((el) => el.getBoundingClientRect().top);
   await rail.getByRole("link", { name: /Approval B/ }).click();
   await page.getByRole("button", { name: "Approve", exact: true }).click();
   await rail.getByRole("link", { name: /Approval B/ }).waitFor({ state: "detached" });
   await rail.getByRole("link", { name: /Approval A/ }).waitFor();
   await page.getByRole("button", { name: "Close details", exact: true }).click({ timeout: 5000 });
-  await settleFeed();
+  await waitForDaycrewFeedMotion(page);
   NodeAssert.equal(await editor.inputValue(), "Return to this draft");
   NodeAssert.ok(
     await editor.evaluate((el) => el === document.activeElement),
@@ -269,6 +261,7 @@ async function check() {
   const replies = card.getByRole("button", { name: "Reply", exact: true });
   const composer = card.getByRole("textbox");
   const send = card.getByRole("button", { name: "Send reply" });
+  await card.getByRole("button", { name: "Recovery target", exact: true }).click();
   await replies.click();
   await composer.fill("Count this");
   const view = page.getByRole("group", { name: "Agent view" });

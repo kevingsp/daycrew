@@ -4,7 +4,9 @@ import { useState } from "react";
 
 import {
   getAppModalReturnThreadTarget,
+  getAppModalReturnWorkspacePage,
   isAppModalPage,
+  workspacePageForLocation,
 } from "../components/sidebar/mainAppLocation";
 import type { ThreadRouteTarget } from "../threadRoutes";
 import { useThreadRouteTarget } from "./useThreadRouteTarget";
@@ -24,8 +26,22 @@ export function useShownThreadRouteTarget() {
   const [backgroundTarget, setBackgroundTarget] = useState(() =>
     modalOpen ? getAppModalReturnThreadTarget() : routeTarget,
   );
+  const routePage = useMatches({
+    select: (matches) => {
+      const match = matches.at(-1);
+      return match ? workspacePageForLocation(match.pathname, match.search) : null;
+    },
+  });
+  const [backgroundPage, setBackgroundPage] = useState(() =>
+    modalOpen ? getAppModalReturnWorkspacePage() : routePage,
+  );
+  if (!modalOpen && backgroundPage !== routePage) setBackgroundPage(routePage);
   if (!modalOpen && threadRouteTargetKey(backgroundTarget) !== threadRouteTargetKey(routeTarget)) {
     setBackgroundTarget(routeTarget);
   }
-  return { shownTarget: modalOpen ? backgroundTarget : routeTarget, modalOpen };
+  return {
+    shownTarget: modalOpen ? backgroundTarget : routeTarget,
+    shownPage: modalOpen ? backgroundPage : routePage,
+    modalOpen,
+  };
 }

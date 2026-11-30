@@ -3,6 +3,7 @@ import { describe, expect, it, vi } from "vite-plus/test";
 import { page, userEvent } from "vite-plus/test/browser";
 
 import { render } from "../../../test/render";
+import { useWorkspaceViewStore } from "../../workspaceViewStore";
 import { makeThreadFixture } from "../../test-fixtures";
 import AgentGrid from "./AgentGrid";
 import "../../index.css";
@@ -65,8 +66,14 @@ const threads = Array.from({ length: 18 }, (_, index) =>
 
 describe("agent grid", () => {
   it("keeps two readable columns on a phone and loads more without listing hidden agents", async () => {
+    using _views = isolateViews();
     await page.viewport(390, 844);
-    await using screen = await render(<AgentGrid />);
+    const grid = (
+      <div className="flex h-96 flex-col">
+        <AgentGrid />
+      </div>
+    );
+    await using screen = await render(grid);
     await expect
       .element(screen.getByRole("heading", { name: "Task 0", exact: true }))
       .toBeVisible();
@@ -89,9 +96,25 @@ describe("agent grid", () => {
     await expect
       .element(screen.getByRole("heading", { name: "Task 17", exact: true }))
       .not.toBeInTheDocument();
+    const scroller = document.querySelector<HTMLElement>(
+      '[data-workspace-scroller="agents:grid"]',
+    )!;
+    scroller.scrollTo({ top: 180 });
+    await vi.waitFor(() =>
+      expect(useWorkspaceViewStore.getState().scroll["agents:grid"]).toBe(180),
+    );
+    await screen.rerender(<div />);
+    await screen.rerender(grid);
+    expect(document.querySelectorAll("[data-agent-card]")).toHaveLength(16);
+    await vi.waitFor(() =>
+      expect(
+        document.querySelector<HTMLElement>('[data-workspace-scroller="agents:grid"]')?.scrollTop,
+      ).toBe(180),
+    );
   });
 
   it("filters requests, searches branch context, and links to the selected conversation", async () => {
+    using _views = isolateViews();
     await page.viewport(1280, 900);
     await using screen = await render(<AgentGrid />);
     await userEvent.click(screen.getByRole("button", { name: "Needs you 1", exact: true }));
@@ -100,6 +123,11 @@ describe("agent grid", () => {
       .toBeVisible();
     expect(document.querySelectorAll("[data-agent-card]")).toHaveLength(1);
     expect(document.querySelector("[data-agent-card]")?.getAttribute("href")).toContain("agent-0");
+    await userEvent.click(screen.getByRole("button", { name: "In progress 1", exact: true }));
+    await expect
+      .element(screen.getByRole("heading", { name: "Task 1", exact: true }))
+      .toBeVisible();
+    expect(document.querySelectorAll("[data-agent-card]")).toHaveLength(1);
     await userEvent.click(screen.getByRole("button", { name: "All 16", exact: true }));
     await userEvent.fill(
       screen.getByRole("searchbox", { name: "Search agents", exact: true }),
@@ -113,5 +141,21 @@ describe("agent grid", () => {
       "codex/mobile",
     );
     expect(document.querySelectorAll("[data-agent-card]")).toHaveLength(12);
+    await userEvent.click(screen.getByRole("button", { name: "Needs you 1", exact: true }));
+    await screen.rerender(<div />);
+    await screen.rerender(<AgentGrid />);
+    await expect
+      .element(screen.getByRole("searchbox", { name: "Search agents", exact: true }))
+      .toHaveValue("codex/mobile");
+    await expect
+      .element(screen.getByRole("button", { name: "Needs you 1", exact: true }))
+      .toHaveAttribute("aria-pressed", "true");
+    expect(document.querySelectorAll("[data-agent-card]")).toHaveLength(1);
   });
 });
+
+function isolateViews() {
+  const previous = useWorkspaceViewStore.getState();
+  useWorkspaceViewStore.setState(useWorkspaceViewStore.getInitialState(), true);
+  return { [Symbol.dispose]: () => useWorkspaceViewStore.setState(previous, true) };
+}

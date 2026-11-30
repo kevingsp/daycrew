@@ -13,11 +13,124 @@
   --ring: var(--sky-focus-ring, var(--app-theme-focus, var(--primary)));
 }
 
+[data-daycrew-shell],
+[data-daycrew-shell] [data-app-sidebar],
+[data-daycrew-settings-sidebar] {
+  @variant light {
+    --sidebar: #f5f0e6;
+    --sidebar-foreground: #282437;
+    --sidebar-muted-foreground: #6b6370;
+    --sidebar-control-surface: #ede5d7;
+    --sidebar-row-hover: #eee5d5;
+    --sidebar-row-active: #e6ddce;
+    --sidebar-row-selected: #e9e2d5;
+    --sidebar-border: #dfd4c2;
+    --sidebar-stage-fade: var(--sidebar);
+  }
+}
+
+[data-daycrew-settings-sidebar] {
+  --sky-accent-hover: var(--sidebar-row-hover);
+  --sky-accent-active: var(--sidebar-row-active);
+  --sky-accent-selected: var(--sidebar-row-selected);
+}
+
+[data-daycrew-shell] [data-app-sidebar] {
+  @variant light {
+    --background: #fcf9f2;
+    --card: #fffcf7;
+    --foreground: #282437;
+    --muted-foreground: #6b6370;
+    --border: #dfd4c2;
+    --ring: #946522;
+  }
+}
+
+[data-sidebar-stage="dev"] {
+  --stage-brand-ink: white;
+  @variant light {
+    --stage-brand-ink: #3c2d35;
+  }
+}
+
+/* A refracted eggshell lens, with no directional active-state marker. */
+[data-daycrew-shell]
+  :is(
+    [data-app-sidebar] :is(a, [data-sidebar-row]),
+    [data-slot="agent-rail"] a
+  )[aria-current="page"],
+[data-daycrew-settings-sidebar] [aria-current="page"] {
+  @variant light {
+    background-color: rgb(224 213 192 / 72%);
+    background-image:
+      radial-gradient(ellipse at 18% 0%, rgb(255 255 255 / 94%), transparent 68%),
+      radial-gradient(ellipse at 98% 100%, rgb(172 158 207 / 23%), transparent 62%),
+      linear-gradient(
+        112deg,
+        rgb(255 249 231 / 42%),
+        rgb(255 255 255 / 16%) 52%,
+        rgb(244 223 182 / 28%)
+      );
+    color: var(--sidebar-foreground);
+    box-shadow:
+      inset 0 0 0 1px rgb(255 255 255 / 64%),
+      inset 0 0 5px rgb(255 255 255 / 38%),
+      0 1px 4px rgb(60 45 53 / 12%);
+    -webkit-backdrop-filter: blur(12px) saturate(1.12);
+    backdrop-filter: blur(12px) saturate(1.12);
+    animation: sidebar-glass-settle var(--duration-micro, 160ms) var(--ease-spring-snappy) both;
+
+    &:focus-visible {
+      outline: 2px solid var(--sky-focus-ring, var(--ring));
+      outline-offset: -2px;
+    }
+  }
+}
+
+@keyframes sidebar-glass-settle {
+  from {
+    background-size:
+      118% 140%,
+      112% 120%,
+      100% 100%;
+  }
+  to {
+    background-size: 100% 100%;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  [data-daycrew-shell]
+    :is(
+      [data-app-sidebar] :is(a, [data-sidebar-row]),
+      [data-slot="agent-rail"] a
+    )[aria-current="page"],
+  [data-daycrew-settings-sidebar] [aria-current="page"] {
+    animation: none;
+  }
+}
+
+@media (prefers-reduced-transparency: reduce) {
+  [data-daycrew-shell]
+    :is(
+      [data-app-sidebar] :is(a, [data-sidebar-row]),
+      [data-slot="agent-rail"] a
+    )[aria-current="page"],
+  [data-daycrew-settings-sidebar] [aria-current="page"] {
+    @variant light {
+      background: var(--sidebar-row-selected);
+      -webkit-backdrop-filter: none;
+      backdrop-filter: none;
+    }
+  }
+}
+
 [data-daycrew-shell] > .sidebar-stage-backdrop {
   display: none;
 }
 
 [data-slot="daycrew-workspace"] {
+  --workspace-pane-border: color-mix(in srgb, var(--sky-ink, var(--foreground)) 9%, transparent);
   position: relative;
   isolation: isolate;
   display: flex;
@@ -36,7 +149,7 @@
       transparent
     ),
     linear-gradient(167deg in srgb, var(--sky-top) 8%, var(--sky-base) 94%);
-  box-shadow: inset 0 -1px rgb(44 43 77 / 18%);
+  box-shadow: inset 0 -1px var(--workspace-pane-border);
 }
 
 [data-slot="daycrew-workspace"]::before {
@@ -120,6 +233,14 @@
 
   @supports not ((-webkit-backdrop-filter: blur(1px)) or (backdrop-filter: blur(1px))) {
     background-color: var(--background);
+  }
+}
+
+html:has([data-daycrew-shell]) [data-app-route-backdrop] {
+  background: rgb(11 14 34 / 16%);
+
+  @media (prefers-reduced-transparency: reduce) {
+    background: color-mix(in oklab, var(--background) 82%, transparent);
   }
 }
 
@@ -289,33 +410,21 @@
   color: var(--sky-ink);
 }
 
-[data-sky-surface] [data-workspace-topbar] {
-  background-color: color-mix(
-    in oklab,
-    var(--glass-tint, var(--background)) var(--sky-glass-l2-opacity, 80%),
-    transparent
-  );
-  background-image: var(--glass-l2-sheen);
-  background-clip: padding-box;
-  -webkit-backdrop-filter: blur(var(--glass-l2-blur)) saturate(var(--glass-l2-saturation));
-  backdrop-filter: blur(var(--glass-l2-blur)) saturate(var(--glass-l2-saturation));
-  border-bottom: 1px solid var(--glass-l2-border);
-  box-shadow: var(--glass-l2-specular);
-}
-
 [data-slot="daycrew-workspace"]
-  :is([data-sky-surface="chat"], [data-sky-surface="draft"])
-  [data-chat-header] {
+  [data-sky-surface]
+  :is([data-chat-header], [data-workspace-topbar]) {
+  position: relative;
   isolation: isolate;
   background: transparent;
+  border-bottom: 0;
   -webkit-backdrop-filter: none;
   backdrop-filter: none;
   color: var(--daycrew-header-ink, var(--sky-ink));
 }
 
 [data-slot="daycrew-workspace"]
-  :is([data-sky-surface="chat"], [data-sky-surface="draft"])
-  [data-chat-header]::before {
+  [data-sky-surface]
+  :is([data-chat-header], [data-workspace-topbar])::before {
   content: "";
   position: absolute;
   inset: 0;
@@ -328,12 +437,16 @@
   );
   -webkit-backdrop-filter: blur(var(--glass-l2-blur));
   backdrop-filter: blur(var(--glass-l2-blur));
-  box-shadow: inset 0 -1px var(--sky-hairline);
+  box-shadow: inset 0 -1px var(--workspace-pane-border);
 
   @media (prefers-reduced-transparency: reduce) {
     background-color: var(--daycrew-header-solid, var(--sky-scrim-color));
     -webkit-backdrop-filter: none;
     backdrop-filter: none;
+  }
+
+  @supports not ((-webkit-backdrop-filter: blur(1px)) or (backdrop-filter: blur(1px))) {
+    background-color: var(--daycrew-header-solid, var(--sky-scrim-color));
   }
 
   @media (forced-colors: active) {
@@ -358,8 +471,8 @@
 [data-slot="daycrew-workspace"] [data-sky-surface="chat"] [data-sky-conversation],
 [data-slot="daycrew-workspace"] [data-sky-surface="draft"] [data-slot="composer-context-strip"],
 [data-slot="daycrew-workspace"]
-  :is([data-sky-surface="chat"], [data-sky-surface="draft"])
-  [data-chat-header] {
+  [data-sky-surface]
+  :is([data-chat-header], [data-workspace-topbar], [data-workspace-glass][role="group"]) {
   --contrast-foreground: var(--daycrew-header-ink, var(--sky-ink));
   --contrast-muted-foreground: var(--daycrew-header-muted, var(--sky-ink-secondary));
   --contrast-secondary-label: var(--daycrew-header-muted, var(--sky-ink-secondary));
@@ -374,13 +487,34 @@
 }
 
 [data-slot="daycrew-workspace"]
-  :is([data-sky-surface="chat"], [data-sky-surface="draft"])
-  [data-chat-header] {
+  [data-sky-surface]
+  :is([data-chat-header], [data-workspace-topbar]) {
   --contrast-toolbar-foreground: var(--daycrew-header-ink, var(--sky-ink));
   --contrast-toolbar-control-foreground: var(--daycrew-header-ink, var(--sky-ink));
   --contrast-toolbar-border: var(--sky-hairline);
   --toolbar-control: transparent;
   --toolbar-control-hover: var(--sky-accent-hover);
+}
+
+[data-sky-surface] :is([data-workspace-topbar], [data-workspace-glass][role="group"]) {
+  --secondary: var(--sky-accent-selected);
+  --contrast-secondary-foreground: var(--daycrew-header-ink, var(--sky-ink));
+}
+
+[data-sky-surface] [data-workspace-glass][role="group"] {
+  background-color: color-mix(in srgb, var(--sky-scrim-color) 12%, transparent);
+  border-color: var(--sky-hairline);
+  box-shadow: inset 0 1px rgb(255 255 255 / 9%);
+
+  @media (prefers-reduced-transparency: reduce) {
+    background-color: var(--sky-scrim-color);
+  }
+
+  @media (forced-colors: active) {
+    background: Canvas;
+    border-color: ButtonBorder;
+    box-shadow: none;
+  }
 }
 
 [data-slot="daycrew-workspace"]
@@ -610,13 +744,6 @@
     border-radius: var(--radius-workspace, 1rem);
   }
 
-  [data-slot="daycrew-workspace"]:has(
-    > :is([data-sky-surface="chat"], [data-sky-surface="draft"])
-  ) {
-    outline: 1px solid var(--sky-hairline);
-    outline-offset: -1px;
-  }
-
   html.electron-windows.wco
     [data-slot="daycrew-workspace"]
     :is([data-workspace-topbar], [data-chat-header]) {
@@ -627,7 +754,9 @@
   /* Older desktop builds keep the platform's symbol colors. Use one fill across the bar. */
   html.electron-windows.wco
     [data-slot="daycrew-workspace"][data-sky-cross-polarity]
-    [data-chat-header][data-reserves-native-controls]:not([data-caption-follows-sky]) {
+    :is([data-chat-header], [data-workspace-topbar])[data-reserves-native-controls]:not(
+      [data-caption-follows-sky]
+    ) {
     --daycrew-header-ink: var(--foreground);
     --daycrew-header-muted: var(--muted-foreground);
     --daycrew-header-ring: var(--sky-glass-focus-ring);
@@ -732,13 +861,6 @@
     backdrop-filter: none;
   }
 
-  [data-sky-surface] [data-workspace-topbar] {
-    background-color: color-mix(in oklab, var(--glass-tint, var(--background)) 96%, transparent);
-    background-image: none;
-    -webkit-backdrop-filter: none;
-    backdrop-filter: none;
-  }
-
   [data-preview-panel-shell],
   [data-slot="mobile-navigation"] {
     background-color: var(--background);
@@ -758,13 +880,29 @@
   [data-workspace-glass] {
     background-color: color-mix(in oklab, var(--card) 96%, transparent);
   }
-
-  [data-sky-surface] [data-workspace-topbar] {
-    background-color: color-mix(in oklab, var(--glass-tint, var(--background)) 96%, transparent);
-  }
 }
 
 @media (forced-colors: active) {
+  [data-daycrew-shell]
+    :is(
+      [data-app-sidebar] :is(a, [data-sidebar-row]),
+      [data-slot="agent-rail"] a
+    )[aria-current="page"],
+  [data-daycrew-settings-sidebar] [aria-current="page"] {
+    background: Highlight;
+    color: HighlightText;
+    box-shadow: none;
+    -webkit-backdrop-filter: none;
+    backdrop-filter: none;
+    animation: none;
+  }
+
+  :root,
+  [data-slot="daycrew-workspace"] {
+    --pane-border: ButtonBorder;
+    --workspace-pane-border: ButtonBorder;
+  }
+
   [data-slot="daycrew-workspace"] {
     background: Canvas;
     --sky-ink: CanvasText !important;
@@ -777,7 +915,6 @@
 
   [data-slot="daycrew-workspace"] > [data-slot="sidebar-inset"]:not([data-sky-surface])::before,
   [data-workspace-glass],
-  [data-sky-surface] [data-workspace-topbar],
   [data-slot="daycrew-workspace"]
     [data-sky-conversation]
     :is([data-changed-files-header], .chat-markdown-codeblock) {
