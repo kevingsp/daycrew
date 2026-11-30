@@ -265,7 +265,7 @@ try {
     );
     const backendPid = backend.pid as number;
     await page.getByRole("link", { name: "Agents", exact: true }).click();
-    await page.getByRole("heading", { name: "Agents", exact: true }).waitFor();
+    await page.getByRole("heading", { name: "Your crew", exact: true, level: 1 }).waitFor();
     if (pass === "first-launch") {
       const reopened = NodeChildProcess.spawn(executable, [], { env, stdio: "ignore" });
       await new Promise<void>((resolve, reject) => {
