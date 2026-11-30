@@ -12,10 +12,12 @@ declare const document: {
   readonly documentElement: { readonly scrollWidth: number };
   addEventListener(type: string, listener: () => void): void;
   removeEventListener(type: string, listener: () => void): void;
-  getAnimations(): Array<{
-    readonly effect: { getTiming(): { readonly iterations: number } } | null;
-    readonly finished: Promise<unknown>;
-  }>;
+  querySelector(selector: string): {
+    getAnimations(options: { subtree: boolean }): Array<{
+      readonly playState: string;
+      readonly effect: { getTiming(): { readonly iterations: number } } | null;
+    }>;
+  } | null;
 };
 
 function summarize(frames: number[], keys: number[]) {
