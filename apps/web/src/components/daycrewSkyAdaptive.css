@@ -8,6 +8,118 @@
   --sidebar-row-selected: var(--sky-accent-selected);
 }
 
+[data-daycrew-shell],
+[data-daycrew-shell] [data-app-sidebar],
+[data-daycrew-settings-sidebar] {
+  @variant light {
+    --sidebar: #f5f0e6;
+    --sidebar-foreground: #282437;
+    --sidebar-muted-foreground: #6b6370;
+    --sidebar-control-surface: #ede5d7;
+    --sidebar-row-hover: #eee5d5;
+    --sidebar-row-active: #e6ddce;
+    --sidebar-row-selected: #e9e2d5;
+    --sidebar-border: #dfd4c2;
+    --sidebar-stage-fade: var(--sidebar);
+  }
+}
+
+[data-daycrew-settings-sidebar] {
+  --sky-accent-hover: var(--sidebar-row-hover);
+  --sky-accent-active: var(--sidebar-row-active);
+  --sky-accent-selected: var(--sidebar-row-selected);
+}
+
+[data-daycrew-shell] [data-app-sidebar] {
+  @variant light {
+    --background: #fcf9f2;
+    --card: #fffcf7;
+    --foreground: #282437;
+    --muted-foreground: #6b6370;
+    --border: #dfd4c2;
+    --ring: #946522;
+  }
+}
+
+[data-sidebar-stage="dev"] {
+  --stage-brand-ink: white;
+  @variant light {
+    --stage-brand-ink: #3c2d35;
+  }
+}
+
+/* A refracted eggshell lens, with no directional active-state marker. */
+[data-daycrew-shell]
+  :is(
+    [data-app-sidebar] :is(a, [data-sidebar-row]),
+    [data-slot="agent-rail"] a
+  )[aria-current="page"],
+[data-daycrew-settings-sidebar] [aria-current="page"] {
+  @variant light {
+    background-color: rgb(224 213 192 / 72%);
+    background-image:
+      radial-gradient(ellipse at 18% 0%, rgb(255 255 255 / 94%), transparent 68%),
+      radial-gradient(ellipse at 98% 100%, rgb(172 158 207 / 23%), transparent 62%),
+      linear-gradient(
+        112deg,
+        rgb(255 249 231 / 42%),
+        rgb(255 255 255 / 16%) 52%,
+        rgb(244 223 182 / 28%)
+      );
+    color: var(--sidebar-foreground);
+    box-shadow:
+      inset 0 0 0 1px rgb(255 255 255 / 64%),
+      inset 0 0 5px rgb(255 255 255 / 38%),
+      0 1px 4px rgb(60 45 53 / 12%);
+    -webkit-backdrop-filter: blur(12px) saturate(1.12);
+    backdrop-filter: blur(12px) saturate(1.12);
+    animation: sidebar-glass-settle var(--duration-micro, 160ms) var(--ease-spring-snappy) both;
+
+    &:focus-visible {
+      outline: 2px solid var(--sky-focus-ring, var(--ring));
+      outline-offset: -2px;
+    }
+  }
+}
+
+@keyframes sidebar-glass-settle {
+  from {
+    background-size:
+      118% 140%,
+      112% 120%,
+      100% 100%;
+  }
+  to {
+    background-size: 100% 100%;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  [data-daycrew-shell]
+    :is(
+      [data-app-sidebar] :is(a, [data-sidebar-row]),
+      [data-slot="agent-rail"] a
+    )[aria-current="page"],
+  [data-daycrew-settings-sidebar] [aria-current="page"] {
+    animation: none;
+  }
+}
+
+@media (prefers-reduced-transparency: reduce) {
+  [data-daycrew-shell]
+    :is(
+      [data-app-sidebar] :is(a, [data-sidebar-row]),
+      [data-slot="agent-rail"] a
+    )[aria-current="page"],
+  [data-daycrew-settings-sidebar] [aria-current="page"] {
+    @variant light {
+      background: var(--sidebar-row-selected);
+      -webkit-backdrop-filter: none;
+      backdrop-filter: none;
+    }
+  }
+}
+
 [data-slot="daycrew-workspace"] {
   isolation: isolate;
 }
@@ -49,8 +161,8 @@
 [data-slot="daycrew-workspace"] [data-sky-surface="chat"] [data-sky-conversation],
 [data-slot="daycrew-workspace"] [data-sky-surface="draft"] [data-slot="composer-context-strip"],
 [data-slot="daycrew-workspace"]
-  :is([data-sky-surface="chat"], [data-sky-surface="draft"])
-  [data-chat-header] {
+  [data-sky-surface]
+  :is([data-chat-header], [data-workspace-topbar], [data-workspace-glass][role="group"]) {
   --contrast-foreground: var(--daycrew-header-ink, var(--sky-ink));
   --contrast-muted-foreground: var(--daycrew-header-muted, var(--sky-ink-secondary));
   --contrast-secondary-label: var(--daycrew-header-muted, var(--sky-ink-secondary));
@@ -65,13 +177,34 @@
 }
 
 [data-slot="daycrew-workspace"]
-  :is([data-sky-surface="chat"], [data-sky-surface="draft"])
-  [data-chat-header] {
+  [data-sky-surface]
+  :is([data-chat-header], [data-workspace-topbar]) {
   --contrast-toolbar-foreground: var(--daycrew-header-ink, var(--sky-ink));
   --contrast-toolbar-control-foreground: var(--daycrew-header-ink, var(--sky-ink));
   --contrast-toolbar-border: var(--sky-hairline);
   --toolbar-control: transparent;
   --toolbar-control-hover: var(--sky-accent-hover);
+}
+
+[data-sky-surface] :is([data-workspace-topbar], [data-workspace-glass][role="group"]) {
+  --secondary: var(--sky-accent-selected);
+  --contrast-secondary-foreground: var(--daycrew-header-ink, var(--sky-ink));
+}
+
+[data-sky-surface] [data-workspace-glass][role="group"] {
+  background-color: color-mix(in srgb, var(--sky-scrim-color) 12%, transparent);
+  border-color: var(--sky-hairline);
+  box-shadow: inset 0 1px rgb(255 255 255 / 9%);
+
+  @media (prefers-reduced-transparency: reduce) {
+    background-color: var(--sky-scrim-color);
+  }
+
+  @media (forced-colors: active) {
+    background: Canvas;
+    border-color: ButtonBorder;
+    box-shadow: none;
+  }
 }
 
 [data-slot="daycrew-workspace"]
@@ -266,6 +399,20 @@
 }
 
 @media (forced-colors: active) {
+  [data-daycrew-shell]
+    :is(
+      [data-app-sidebar] :is(a, [data-sidebar-row]),
+      [data-slot="agent-rail"] a
+    )[aria-current="page"],
+  [data-daycrew-settings-sidebar] [aria-current="page"] {
+    background: Highlight;
+    color: HighlightText;
+    box-shadow: none;
+    -webkit-backdrop-filter: none;
+    backdrop-filter: none;
+    animation: none;
+  }
+
   [data-slot="daycrew-workspace"]::before {
     display: none;
   }

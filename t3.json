@@ -1,16 +1,12 @@
 {
   "$schema": "https://t3.codes/schema/t3.json",
   "iconPath": "assets/daycrew/dev/apple-touch-icon.png",
-  "afterTurn": {
-    "command": "node",
-    "args": [".github/scripts/daycrew-dev.cjs", "backup"]
-  },
+  "defaultThreadEnvMode": "local",
   "scripts": [
     {
       "name": "Save & push changes",
       "command": "vp run daycrew:save",
-      "icon": "configure",
-      "runOnSettle": true
+      "icon": "configure"
     },
     {
       "name": "Source & release status",

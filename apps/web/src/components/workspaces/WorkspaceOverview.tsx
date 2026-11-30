@@ -18,6 +18,7 @@ import { WorkspacePageHeader } from "../WorkspacePageHeader";
 import { Button } from "../ui/button";
 import { PullRequestGlyph } from "../pullRequest/pullRequestIcons";
 import { Input } from "../ui/input";
+import { Select, SelectItem, SelectPopup, SelectTrigger, SelectValue } from "../ui/select";
 import { Menu, MenuItem, MenuPopup, MenuTrigger } from "../ui/menu";
 import { SidebarInset, SidebarTrigger } from "../ui/sidebar";
 import { toastManager } from "../ui/toast";
@@ -43,6 +44,8 @@ import {
 } from "../../state/entities";
 import { buildThreadRouteParams } from "../../threadRoutes";
 import { useOlderSettledShelf, useOlderSettledShelfGrowth } from "../../state/olderSettledShelf";
+import { useWorkspaceViewStore } from "../../workspaceViewStore";
+import { useRememberedWorkspaceScroll } from "../../hooks/useRememberedWorkspaceScroll";
 
 const statusColors: Record<WorkspaceStatus, string> = {
   attention: "bg-warning",
@@ -64,7 +67,7 @@ function WorkspaceSessionRow({
   const threadRef = scopeThreadRef(thread.environmentId, thread.id);
   const params = buildThreadRouteParams(threadRef);
   const chip =
-    "inline-flex max-w-48 min-w-0 items-center gap-1 rounded-md border border-border/60 px-2 py-1 text-xs text-muted-foreground outline-none transition-colors duration-150 hover:bg-accent/60 hover:text-foreground focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring motion-reduce:transition-none";
+    "inline-flex max-w-48 min-w-0 items-center gap-1 rounded-md border border-border/60 px-2 py-1 text-xs text-muted-foreground outline-none transition-colors duration-(--duration-micro) hover:bg-accent/60 hover:text-foreground focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring motion-reduce:transition-none";
   return (
     <li className="flex min-w-0 flex-wrap items-start gap-x-3 gap-y-2 px-4 py-3 sm:flex-nowrap">
       <span
@@ -155,20 +158,27 @@ function WorkspaceSessionRow({
   );
 }
 
-export function WorkspaceOverview() {
+export function WorkspaceOverview({ background = false }: { readonly background?: boolean }) {
   const gt = useGT();
   const projects = useProjects().filter((project) => project.archivedAt == null);
   const threads = useQuietThreadShells();
   const bootstrapped = useAllEnvironmentShellsBootstrapped();
   const newThread = useNewThreadHandler();
-  const [projectKey, setProjectKey] = useState("");
-  const [filter, setFilter] = useState<WorkspaceFilter>("all");
-  const [query, setQuery] = useState("");
-  const [collapsed, setCollapsed] = useState<ReadonlySet<WorkspaceStatus>>(() => new Set(["done"]));
+  const { projectKey, filter, query, collapsed, visibleDone } = useWorkspaceViewStore(
+    (state) => state.workspaces,
+  );
+  const { updateWorkspaces } = useWorkspaceViewStore((state) => state.actions);
+  const scroller = useRememberedWorkspaceScroll("workspaces", `${projectKey}:${filter}:${query}`);
+  const setProjectKey = (projectKey: string) => updateWorkspaces({ projectKey });
   const [openingDraft, setOpeningDraft] = useState(false);
-  const [visibleDone, setVisibleDone] = useState(50);
   const selectedProject = projects.find((project) => workspaceProjectKey(project) === projectKey);
   const selectedProjectKey = selectedProject ? projectKey : "";
+  const projectItems = projects.map((project) => ({
+    value: workspaceProjectKey(project),
+    label: projects.some((other) => other !== project && other.title === project.title)
+      ? `${project.title} (${project.workspaceRoot})`
+      : project.title,
+  }));
   const scopedProjects = selectedProject ? [selectedProject] : projects;
   const doneShelf = useOlderSettledShelf({
     scopes: [...new Set(scopedProjects.map((project) => project.environmentId))].map(
@@ -208,7 +218,7 @@ export function WorkspaceOverview() {
   const labels: Record<WorkspaceFilter, string> = {
     all: gt("All"),
     attention: gt("Needs you"),
-    running: gt("Running"),
+    running: gt("In progress"),
     review: gt("Ready to review"),
     idle: gt("Idle"),
     done: gt("Done"),
@@ -216,9 +226,12 @@ export function WorkspaceOverview() {
   const rows = scopeRows.filter((row) => filter === "all" || row.status === filter);
 
   function selectStatus(status: WorkspaceFilter) {
-    setFilter(status);
-    if (status !== "all")
-      setCollapsed((current) => new Set([...current].filter((entry) => entry !== status)));
+    updateWorkspaces({
+      filter: status,
+      ...(status !== "all"
+        ? { collapsed: new Set([...collapsed].filter((entry) => entry !== status)) }
+        : {}),
+    });
   }
 
   async function openWorkspaceDraft(project: (typeof projects)[number]) {
@@ -236,6 +249,7 @@ export function WorkspaceOverview() {
     <SidebarInset
       {...workspaceAreaProps("home", 1, gt("Workspaces"))}
       data-sky-surface="workspaces"
+      inert={background}
       role="main"
       className="flex h-dvh min-h-0 min-w-0 flex-col overflow-hidden"
     >
@@ -250,7 +264,11 @@ export function WorkspaceOverview() {
           <T>Workspaces</T>
         </span>
       </WorkspacePageHeader>
-      <div className="scrollbar-gutter-both min-h-0 flex-1 overflow-y-auto">
+      <div
+        ref={scroller}
+        data-workspace-scroller="workspaces"
+        className="scrollbar-gutter-both min-h-0 flex-1 overflow-y-auto"
+      >
         <div
           data-workspace-content=""
           className="mx-auto w-full max-w-6xl px-4 py-6 sm:px-8 sm:py-8"
@@ -307,29 +325,35 @@ export function WorkspaceOverview() {
           <WorkspaceResources />
           <section className="mt-6" aria-label={gt("Sessions")}>
             <div className="mb-4 flex flex-wrap items-center justify-between gap-3">
-              <select
-                aria-label={gt("Project")}
-                className="h-9 max-w-full rounded-lg border border-input bg-background px-3 text-base text-foreground shadow-xs/5 outline-none transition-colors duration-150 hover:border-border focus-visible:border-ring focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring motion-reduce:transition-none sm:h-8 sm:text-sm"
-                value={selectedProjectKey}
-                onChange={(event) => setProjectKey(event.target.value)}
-              >
-                <option value="">{gt("All projects")}</option>
-                {projects.map((project) => (
-                  <option key={workspaceProjectKey(project)} value={workspaceProjectKey(project)}>
-                    {projects.some((other) => other !== project && other.title === project.title)
-                      ? `${project.title} (${project.workspaceRoot})`
-                      : project.title}
-                  </option>
-                ))}
-              </select>
+              <div className="w-full sm:w-64">
+                <Select
+                  value={selectedProjectKey}
+                  onValueChange={(value) => setProjectKey(value ?? "")}
+                >
+                  <SelectTrigger variant="glass" aria-label={gt("Project")}>
+                    <SelectValue>
+                      {projectItems.find((item) => item.value === selectedProjectKey)?.label ??
+                        gt("All projects")}
+                    </SelectValue>
+                  </SelectTrigger>
+                  <SelectPopup>
+                    <SelectItem value="">{gt("All projects")}</SelectItem>
+                    {projectItems.map((item) => (
+                      <SelectItem key={item.value} value={item.value}>
+                        {item.label}
+                      </SelectItem>
+                    ))}
+                  </SelectPopup>
+                </Select>
+              </div>
               <div className="w-full sm:w-64">
                 <Input
                   type="search"
-                  surface="solid"
+                  surface="glass"
                   aria-label={gt("Search sessions")}
                   placeholder={gt("Search sessions")}
                   value={query}
-                  onChange={(event) => setQuery(event.target.value)}
+                  onChange={(event) => updateWorkspaces({ query: event.target.value })}
                 />
               </div>
             </div>
@@ -374,20 +398,18 @@ export function WorkspaceOverview() {
                         type="button"
                         aria-expanded={expanded}
                         aria-controls={`workspace-group-${status}`}
-                        className="flex w-full cursor-pointer items-center gap-2 px-4 py-3 text-left text-xs font-medium outline-none transition-colors duration-150 hover:bg-accent/40 focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring motion-reduce:transition-none"
-                        onClick={() =>
-                          setCollapsed((current) => {
-                            const next = new Set(current);
-                            if (next.has(status)) next.delete(status);
-                            else next.add(status);
-                            return next;
-                          })
-                        }
+                        className="flex w-full cursor-pointer items-center gap-2 px-4 py-3 text-left text-xs font-medium outline-none transition-colors duration-(--duration-micro) hover:bg-accent/40 focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring motion-reduce:transition-none"
+                        onClick={() => {
+                          const next = new Set(collapsed);
+                          if (next.has(status)) next.delete(status);
+                          else next.add(status);
+                          updateWorkspaces({ collapsed: next });
+                        }}
                       >
                         <ChevronDownIcon
                           aria-hidden="true"
                           className={cn(
-                            "size-3.5 shrink-0 text-muted-foreground transition-transform duration-150 ease-out motion-reduce:transition-none",
+                            "size-3.5 shrink-0 text-muted-foreground transition-transform duration-(--duration-micro) ease-out motion-reduce:transition-none",
                             !expanded && "-rotate-90",
                           )}
                         />
@@ -418,7 +440,7 @@ export function WorkspaceOverview() {
                               disabled={doneShelf.loading}
                               onClick={() => {
                                 if (doneShelf.failed) doneShelf.retry();
-                                else setVisibleDone((count) => count + 50);
+                                else updateWorkspaces({ visibleDone: visibleDone + 50 });
                               }}
                             >
                               {doneShelf.loading
@@ -466,11 +488,11 @@ export function WorkspaceOverview() {
                     variant="secondary"
                     disabled={doneShelf.loading}
                     onClick={() => {
-                      setCollapsed(
-                        (current) => new Set([...current].filter((status) => status !== "done")),
-                      );
+                      updateWorkspaces({
+                        collapsed: new Set([...collapsed].filter((status) => status !== "done")),
+                      });
                       if (doneShelf.failed) doneShelf.retry();
-                      else setVisibleDone((count) => count + 50);
+                      else updateWorkspaces({ visibleDone: visibleDone + 50 });
                     }}
                   >
                     {doneShelf.loading

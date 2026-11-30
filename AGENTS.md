@@ -80,9 +80,11 @@ The most common defect in this repo is a change that works on the path you teste
 
 ### Daycrew source and desktop releases
 
-- Use one `codex/<area>-<task>-<id>` branch per task. Areas are `ui`, `backend`, `windows`, `macos`, `mobile`, `docs`, `tooling`, and `feature`. Shared interface changes use `ui` on every operating system.
-- After completing requested Daycrew changes, run `vp run daycrew:save -- --message "<conventional commit message>"` to check, commit, and push the task branch. It can preserve an unfinished checkpoint when checks fail; report those failures and fix them before integrating into `main`.
-- Source pushes and merges into `main` do not build desktop installers. Keep integrating ready source changes between releases. Use `vp run daycrew:sync` to fast-forward a clean Dev checkout; resolve divergent work explicitly.
+- Daycrew uses a local development workflow. Work in the regular `pilot4-dev` checkout so changes from successive chats appear in the same Dev app immediately. Create an isolated worktree or task branch only when the user requests it or concurrent work requires isolation; explain where its preview runs.
+- Leave requested changes uncommitted and local by default. Do not commit, push, open a PR, or upload a backup after a chat or when settling it. Wait for the user to ask to save, commit, or publish the batch. Existing local chat checkpoints remain available.
+- When the user asks to commit and push, run `vp run daycrew:save -- --message "<conventional commit message>"`. Batch related work into one commit or branch; one PR per chat is not required. Optional task branches use `codex/<area>-<task>-<id>` with areas `ui`, `backend`, `windows`, `macos`, `mobile`, `docs`, `tooling`, or `feature`.
+- Preview UI changes through the running Dev app. After server changes, refresh only its local server bundle with `vp run --filter t3 build:bundle`; this is separate from building installers. Preserve open chats and avoid a server reload while another agent is working.
+- Source pushes and merges into `main` do not build desktop installers. Use `vp run daycrew:sync` only when asked to bring upstream work into a clean checkout; resolve divergent work explicitly.
 - Build and publish installers only when the user requests a desktop release. Use `vp run daycrew:release` or the **Publish Daycrew desktop** GitHub workflow. It builds Windows, Apple Silicon Mac, and Intel Mac from one `main` commit and publishes after their checks pass.
 - `.daycrew-dev`, `.t3`, local settings, credentials, and chat databases stay local. Never add them to a source commit.
 

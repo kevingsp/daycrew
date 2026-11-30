@@ -18,36 +18,23 @@
   overscroll-behavior: contain;
 }
 .feed-stream {
-  max-width: 800px;
+  max-width: 72rem;
   margin: auto;
-  padding: clamp(16px, 3vw, 48px);
+  padding: 24px 16px;
+}
+@media (min-width: 640px) {
+  .feed-stream {
+    padding: 32px;
+  }
 }
 .feed-byline,
 .feed-actions,
 .feed-context,
 .feed-context span,
-.feed-detail-inner > header,
-.feed-filters {
+.feed-detail-inner > header {
   display: flex;
   align-items: center;
   gap: 8px;
-}
-.feed-filters {
-  margin: 16px 0 20px;
-  flex-wrap: wrap;
-  gap: 4px;
-}
-.feed-filters button {
-  font-size: 13px;
-  font-weight: 500;
-  padding: 8px 12px;
-  border: 1px solid transparent;
-  border-radius: var(--radius-control, 0.5rem);
-  cursor: pointer;
-  transition:
-    background-color var(--duration-micro, 150ms) var(--ease-spring-snappy, ease),
-    border-color var(--duration-micro, 150ms) var(--ease-spring-snappy, ease),
-    color var(--duration-micro, 150ms) var(--ease-spring-snappy, ease);
 }
 .feed-actions :is(button, a) {
   display: inline-flex;
@@ -69,10 +56,9 @@
   background: var(--sky-accent-hover, color-mix(in oklab, var(--accent) 70%, transparent));
   border-color: var(--sky-accent-border, transparent);
 }
-.feed-card {
-  padding: 16px 20px;
-  margin-bottom: 12px;
-  border: 1px solid var(--sky-hairline, var(--border));
+.feed-task-list {
+  container-type: inline-size;
+  border: 1px solid var(--pane-border, var(--border));
   border-radius: var(--radius-card, 1rem);
   background: color-mix(in oklab, var(--card) var(--sky-glass-l1-opacity, 84%), transparent);
   -webkit-backdrop-filter: blur(16px) saturate(1.25);
@@ -81,7 +67,152 @@
     inset 0 1px 0 rgb(255 255 255 / 18%),
     0 1px 3px rgb(0 0 0 / 5%);
   overflow-wrap: anywhere;
-  transition: border-color var(--duration-micro, 150ms) var(--ease-spring-snappy, ease);
+  overflow: clip;
+}
+.feed-task-row + .feed-task-row {
+  border-top: 1px solid var(--pane-border, var(--border));
+}
+.feed-task-row {
+  transition: background-color var(--duration-micro) var(--ease-spring-snappy);
+}
+.feed-task-row:hover {
+  background: color-mix(in srgb, var(--foreground) 3%, transparent);
+}
+.feed-row-head {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  min-height: 48px;
+  padding: 0 16px 0 8px;
+}
+.feed-row-head h2 {
+  flex: 1;
+  min-width: 0;
+  margin: 0;
+  font-size: 14px;
+  font-weight: 500;
+  line-height: 18px;
+}
+.feed-row-toggle {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  width: 100%;
+  min-width: 0;
+  min-height: 48px;
+  padding: 6px 0;
+  text-align: left;
+  border-radius: var(--radius-control);
+  outline: none;
+}
+.feed-row-toggle:focus-visible {
+  outline: 2px solid var(--ring);
+  outline-offset: -2px;
+}
+.feed-row-chevron {
+  width: 14px;
+  height: 14px;
+  flex-shrink: 0;
+  color: var(--muted-foreground);
+  transition: rotate var(--duration-micro) var(--ease-spring-snappy);
+}
+.feed-row-toggle[aria-expanded="true"] .feed-row-chevron {
+  rotate: 90deg;
+}
+.feed-row-toggle[aria-expanded="true"] .feed-row-title {
+  white-space: normal;
+}
+.feed-row-copy {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  gap: 2px;
+}
+.feed-row-title {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.feed-row-caption {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  font-size: 11px;
+  line-height: 14px;
+  color: var(--muted-foreground);
+}
+.feed-row-caption > span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.feed-row-meta {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-shrink: 0;
+  font-size: 11px;
+  color: var(--muted-foreground);
+}
+.feed-row-status {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+.feed-row-status .feed-state {
+  display: flex;
+  align-items: center;
+}
+.feed-meta-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  max-width: 132px;
+  min-height: 20px;
+  padding: 0 5px;
+  border-radius: 4px;
+  background: color-mix(in srgb, var(--foreground) 4%, transparent);
+}
+.feed-meta-chip > span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.feed-meta-area {
+  max-width: 72px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.feed-row-head time {
+  min-width: 36px;
+  text-align: right;
+  flex-shrink: 0;
+  font-size: 11px;
+  color: var(--muted-foreground);
+}
+.feed-row-details {
+  padding: 0 16px 16px 30px;
+}
+@container (max-width: 720px) {
+  .feed-meta-branch,
+  .feed-row-status-label {
+    display: none;
+  }
+}
+@container (max-width: 420px) {
+  .feed-row-head {
+    gap: 8px;
+    padding-right: 10px;
+  }
+  .feed-row-meta {
+    gap: 6px;
+  }
+  .feed-row-caption svg,
+  .feed-row-caption > span[aria-hidden="true"],
+  .feed-row-caption > span:last-child {
+    display: none;
+  }
 }
 .feed-byline,
 .feed-context,
@@ -99,13 +230,6 @@
   margin-left: auto;
   white-space: nowrap;
 }
-.feed-card h2 {
-  font-size: 18px;
-  font-weight: 600;
-  letter-spacing: -0.025em;
-  line-height: 1.35;
-  margin: 12px 0 8px;
-}
 .feed-state::before {
   content: "";
   width: 8px;
@@ -114,11 +238,14 @@
   border-radius: 50%;
   background: var(--info-foreground, var(--info));
 }
-.feed-card[data-state="attention"] .feed-state::before {
+.feed-task-row[data-state="attention"] .feed-state::before {
   background: var(--warning-foreground, var(--warning));
 }
-.feed-card[data-state="review"] .feed-state::before {
+.feed-task-row[data-state="review"] .feed-state::before {
   background: var(--success-foreground, var(--success));
+}
+.feed-task-row[data-state="idle"] .feed-state::before {
+  background: var(--muted-foreground);
 }
 .feed-summary,
 .feed-message p {
@@ -165,8 +292,6 @@
 }
 .feed-reply-body form {
   background: color-mix(in oklab, var(--card) var(--sky-glass-l2-opacity, 92%), transparent);
-  -webkit-backdrop-filter: blur(16px) saturate(1.25);
-  backdrop-filter: blur(16px) saturate(1.25);
   display: flex;
   gap: 8px;
   align-items: flex-end;
@@ -187,8 +312,8 @@
 .feed-message p {
   margin: 4px 0 12px;
 }
-.feed-card[data-selected="true"] {
-  border-color: var(--sky-accent-border, color-mix(in oklab, var(--foreground) 38%, var(--border)));
+.feed-task-row[data-selected="true"] {
+  background: color-mix(in srgb, var(--foreground) 5%, transparent);
 }
 .feed-scroll {
   scrollbar-gutter: stable;
@@ -207,7 +332,7 @@
   transform: translateX(0);
 }
 .feed-detail-inner {
-  border-left: 1px solid var(--sky-hairline, var(--border));
+  border-left: 1px solid var(--pane-border);
   height: 100%;
   display: flex;
   flex-direction: column;
@@ -218,7 +343,7 @@
 }
 .feed-detail-inner > header {
   justify-content: space-between;
-  border-bottom: 1px solid var(--sky-hairline, var(--border));
+  border-bottom: 1px solid var(--pane-border);
   padding: 8px 16px;
   font-size: 13px;
 }
@@ -294,7 +419,6 @@
   }
 }
 @media (prefers-reduced-motion: no-preference) {
-  .feed-card,
   .feed-message,
   .feed-detail-content,
   .feed-reply-body small {
@@ -374,7 +498,6 @@
 }
 
 /* Accessible inset focus indicators across interactive feed controls. */
-.feed-filters button:focus-visible,
 .feed-actions :is(button, a):focus-visible,
 .feed-result:focus-visible,
 .feed-reply-body textarea:focus-visible,
@@ -384,23 +507,6 @@
   outline-offset: -2px;
 }
 
-/* Keep text readable as the sky moves behind the controls. */
-.feed-filters {
-  color: var(--sky-ink);
-  text-shadow: 0 1px 3px var(--sky-text-shadow);
-}
-.feed-filters button:is(:hover, [aria-pressed="true"]) {
-  color: var(--sky-ink);
-  background: var(--sky-accent-hover, color-mix(in oklab, var(--card) 75%, transparent));
-  border-color: var(--sky-accent-border, var(--sky-hairline, var(--border)));
-  text-shadow: none;
-}
-.feed-filters button[aria-pressed="true"] {
-  color: var(--foreground);
-  background: var(--sky-accent-selected, color-mix(in oklab, var(--card) 90%, transparent));
-  border-color: var(--sky-accent-border, var(--sky-hairline, var(--border)));
-  text-shadow: none;
-}
 @media (min-width: 821px) {
   .feed-detail {
     height: clamp(min(29rem, 100%), 76%, 100%);
@@ -416,7 +522,7 @@
   }
 }
 @supports not ((backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px))) {
-  .feed-card,
+  .feed-task-list,
   .feed-detail-inner,
   .feed-reply-body form,
   .feed-empty {
@@ -424,7 +530,7 @@
   }
 }
 @media (prefers-reduced-transparency: reduce) {
-  .feed-card,
+  .feed-task-list,
   .feed-detail-inner,
   .feed-reply-body form,
   .feed-empty {
@@ -434,12 +540,14 @@
   }
 }
 @media (prefers-reduced-motion: reduce) {
+  .feed-row-chevron {
+    transition: none;
+  }
   .feed-replies,
   .feed-detail,
-  .feed-filters button,
   .feed-actions :is(button, a),
   .feed-result,
-  .feed-card {
+  .feed-task-row {
     transition: none;
     animation: none;
   }

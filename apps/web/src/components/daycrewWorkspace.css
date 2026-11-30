@@ -14,6 +14,7 @@
 }
 
 [data-slot="daycrew-workspace"] {
+  --workspace-pane-border: color-mix(in srgb, var(--sky-ink, var(--foreground)) 9%, transparent);
   position: relative;
   display: flex;
   flex: 1;
@@ -31,7 +32,7 @@
       transparent
     ),
     linear-gradient(167deg in srgb, var(--sky-top) 8%, var(--sky-base) 94%);
-  box-shadow: inset 0 -1px rgb(44 43 77 / 18%);
+  box-shadow: inset 0 -1px var(--workspace-pane-border);
 }
 
 [data-slot="daycrew-workspace"] > [data-slot="sidebar-inset"] {
@@ -61,6 +62,14 @@
 
 [data-slot="daycrew-workspace"] > [data-sky-surface] {
   background: transparent;
+}
+
+html:has([data-daycrew-shell]) [data-app-route-backdrop] {
+  background: rgb(11 14 34 / 16%);
+
+  @media (prefers-reduced-transparency: reduce) {
+    background: color-mix(in oklab, var(--background) 82%, transparent);
+  }
 }
 
 @media (max-width: 767px) {
@@ -216,33 +225,21 @@
   text-shadow: inherit;
 }
 
-[data-sky-surface] [data-workspace-topbar] {
-  background-color: color-mix(
-    in oklab,
-    var(--glass-tint, var(--background)) var(--sky-glass-l2-opacity, 80%),
-    transparent
-  );
-  background-image: var(--glass-l2-sheen);
-  background-clip: padding-box;
-  -webkit-backdrop-filter: blur(var(--glass-l2-blur)) saturate(var(--glass-l2-saturation));
-  backdrop-filter: blur(var(--glass-l2-blur)) saturate(var(--glass-l2-saturation));
-  border-bottom: 1px solid var(--glass-l2-border);
-  box-shadow: var(--glass-l2-specular);
-}
-
 [data-slot="daycrew-workspace"]
-  :is([data-sky-surface="chat"], [data-sky-surface="draft"])
-  [data-chat-header] {
+  [data-sky-surface]
+  :is([data-chat-header], [data-workspace-topbar]) {
+  position: relative;
   isolation: isolate;
   background: transparent;
+  border-bottom: 0;
   -webkit-backdrop-filter: none;
   backdrop-filter: none;
   color: var(--daycrew-header-ink, var(--sky-ink));
 }
 
 [data-slot="daycrew-workspace"]
-  :is([data-sky-surface="chat"], [data-sky-surface="draft"])
-  [data-chat-header]::before {
+  [data-sky-surface]
+  :is([data-chat-header], [data-workspace-topbar])::before {
   content: "";
   position: absolute;
   inset: 0;
@@ -255,12 +252,16 @@
   );
   -webkit-backdrop-filter: blur(var(--glass-l2-blur));
   backdrop-filter: blur(var(--glass-l2-blur));
-  box-shadow: inset 0 -1px var(--sky-hairline);
+  box-shadow: inset 0 -1px var(--workspace-pane-border);
 
   @media (prefers-reduced-transparency: reduce) {
     background-color: var(--daycrew-header-solid, var(--sky-scrim-color));
     -webkit-backdrop-filter: none;
     backdrop-filter: none;
+  }
+
+  @supports not ((-webkit-backdrop-filter: blur(1px)) or (backdrop-filter: blur(1px))) {
+    background-color: var(--daycrew-header-solid, var(--sky-scrim-color));
   }
 
   @media (forced-colors: active) {
@@ -345,13 +346,6 @@
     border-radius: var(--radius-workspace, 1rem);
   }
 
-  [data-slot="daycrew-workspace"]:has(
-    > :is([data-sky-surface="chat"], [data-sky-surface="draft"])
-  ) {
-    outline: 1px solid var(--sky-hairline);
-    outline-offset: -1px;
-  }
-
   html.electron-windows.wco
     [data-slot="daycrew-workspace"]
     :is([data-workspace-topbar], [data-chat-header]) {
@@ -362,7 +356,9 @@
   /* Older desktop builds keep the platform's symbol colors. Use one fill across the bar. */
   html.electron-windows.wco
     [data-slot="daycrew-workspace"][data-sky-cross-polarity]
-    [data-chat-header][data-reserves-native-controls]:not([data-caption-follows-sky]) {
+    :is([data-chat-header], [data-workspace-topbar])[data-reserves-native-controls]:not(
+      [data-caption-follows-sky]
+    ) {
     --daycrew-header-ink: var(--foreground);
     --daycrew-header-muted: var(--muted-foreground);
     --daycrew-header-ring: var(--sky-glass-focus-ring);
@@ -451,13 +447,6 @@
     -webkit-backdrop-filter: none;
     backdrop-filter: none;
   }
-
-  [data-sky-surface] [data-workspace-topbar] {
-    background-color: color-mix(in oklab, var(--glass-tint, var(--background)) 96%, transparent);
-    background-image: none;
-    -webkit-backdrop-filter: none;
-    backdrop-filter: none;
-  }
 }
 
 @supports not ((-webkit-backdrop-filter: blur(1px)) or (backdrop-filter: blur(1px))) {
@@ -465,13 +454,15 @@
   [data-workspace-glass] {
     background-color: color-mix(in oklab, var(--card) 96%, transparent);
   }
-
-  [data-sky-surface] [data-workspace-topbar] {
-    background-color: color-mix(in oklab, var(--glass-tint, var(--background)) 96%, transparent);
-  }
 }
 
 @media (forced-colors: active) {
+  :root,
+  [data-slot="daycrew-workspace"] {
+    --pane-border: ButtonBorder;
+    --workspace-pane-border: ButtonBorder;
+  }
+
   [data-slot="daycrew-workspace"] {
     background: Canvas;
     --sky-ink: CanvasText !important;
@@ -479,8 +470,7 @@
   }
 
   [data-slot="daycrew-workspace"] > [data-slot="sidebar-inset"]:not([data-sky-surface])::before,
-  [data-workspace-glass],
-  [data-sky-surface] [data-workspace-topbar] {
+  [data-workspace-glass] {
     background: Canvas;
     border-color: ButtonBorder;
     -webkit-backdrop-filter: none;

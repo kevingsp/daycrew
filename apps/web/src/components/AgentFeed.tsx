@@ -5,16 +5,8 @@ import { derivePendingThreadRequests } from "@t3tools/client-runtime/state/threa
 import { Link, useMatch, useNavigate } from "@tanstack/react-router";
 import * as Option from "effect/Option";
 import * as Schema from "effect/Schema";
-import {
-  ArrowUp,
-  Bot,
-  CheckCheck,
-  GitBranch,
-  GitCompareArrows,
-  MessageSquare,
-  X,
-} from "lucide-react";
-import { lazy, Suspense, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
+import { ArrowUp, CheckCheck, GitCompareArrows, MessageSquare, X } from "lucide-react";
+import { lazy, Suspense, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { useEnvironmentThread, threadEnvironment } from "../state/threads";
 import { useOrchestrationCommand } from "../state/use-orchestration-command";
 import { newMessageId } from "../lib/utils";
@@ -25,14 +17,13 @@ import {
 } from "../threadRoutes";
 import { usePanelAnimationSettings, usePanelPresence } from "../panelAnimations";
 import { ThreadRouteView } from "./ThreadRouteView";
-import { resolveSidebarThreadStatus } from "./Sidebar.logic";
 import { Button } from "./ui/button";
 import { useEnvironmentScope } from "../state/session";
 import { useEnvironmentShellStatus } from "../state/shell";
 import { useLocalStorage } from "../hooks/useLocalStorage";
 import { AuthOrchestrationOperateScope, MessageId, CommandId } from "@t3tools/contracts";
 import { useAtomValue } from "@effect/atom-react";
-import { msg, T, useGT, useMessages } from "gt-react";
+import { T, useGT, useMessages } from "gt-react";
 import { serverEnvironment } from "../state/server";
 import { useQuietThreadShell } from "../state/entities";
 import {
@@ -50,7 +41,16 @@ import { useDiffPanelStore, selectThreadBranchBaseRef } from "../diffPanelStore"
 import { resolveThreadCurrentPullRequestLink } from "@t3tools/client-runtime/thread-pull-requests";
 import { useAssetUrlState } from "../assets/assetUrls";
 import { useAgentRows } from "./agents/useAgentRows";
+import { filterWorkspaceRows, type WorkspaceStatus } from "./workspaces/workspaceOverview.logic";
+import {
+  AgentWorkspaceHeader,
+  agentStatusLabels as feedFilters,
+} from "./agents/AgentWorkspaceHeader";
 import "./agentFeed.css";
+import { useWorkspaceViewStore } from "../workspaceViewStore";
+import { useRememberedWorkspaceScroll } from "../hooks/useRememberedWorkspaceScroll";
+import { CompactTaskRow } from "./agents/CompactTaskRow";
+import { sidebarProviderEntriesAtom } from "./sidebar/providerEntries";
 
 const DiffPanel = lazy(() => import("./DiffPanel"));
 type Shell = EnvironmentThreadShell;
@@ -64,14 +64,6 @@ const FeedReplyDraft = Schema.NullOr(
   }),
 );
 
-const feedFilters = {
-  all: msg("All"),
-  attention: msg("Needs you"),
-  review: msg("Ready to review"),
-  progress: msg("In progress"),
-};
-
-type FeedFilter = keyof typeof feedFilters;
 function ReviewAction({
   threadRef,
   patch,
@@ -155,14 +147,6 @@ function ReviewAction({
     </div>
   );
 }
-function category(thread: Shell): Exclude<FeedFilter, "all"> {
-  const status = resolveSidebarThreadStatus(thread);
-  if (["approval", "input", "request", "failed", "limited"].includes(status)) return "attention";
-  if (thread.latestRun?.status === "completed" && !["working", "preparing"].includes(status))
-    return "review";
-  return "progress";
-}
-
 function ResultThumbnail({
   threadRef,
   path,
@@ -226,12 +210,14 @@ function FeedPullRequest({ threadRef }: { threadRef: Target["threadRef"] }) {
 
 function TaskCard({
   thread,
+  status,
   project,
   onReview,
   selected,
   onInspect,
 }: {
   thread: Shell;
+  status: WorkspaceStatus;
   project: string;
   selected: boolean;
   onInspect: (el: HTMLElement) => void;
@@ -239,12 +225,17 @@ function TaskCard({
 }) {
   const gt = useGT();
   const messagesForLocale = useMessages();
+  const providers = useAtomValue(sidebarProviderEntriesAtom);
+  const providerId = thread.runtime?.providerInstanceId ?? thread.modelSelection.instanceId;
+  const provider = providers.get(thread.environmentId)?.get(providerId);
   const ref = scopeThreadRef(thread.environmentId, thread.id);
   const params = buildThreadRouteParams(ref);
   const [busy, setBusy] = useState(false);
   const draftKey = scopedThreadKey(ref);
   const [draft, setDraft] = useLocalStorage("daycrew:feed-reply:" + draftKey, null, FeedReplyDraft);
   const [expanded, setExpanded] = useState(() => Boolean(draft?.text));
+  const rowExpanded = useWorkspaceViewStore((state) => state.expandedAgentRows.has(draftKey));
+  const setAgentRowExpanded = useWorkspaceViewStore((state) => state.actions.setAgentRowExpanded);
   const reply = draft?.text ?? "";
   const connected = useEnvironmentShellStatus(thread.environmentId) === "live";
   const [receipt, setReceipt] = useState<"sent" | "failed" | null>(null);
@@ -258,19 +249,8 @@ function TaskCard({
       composer.current?.focus({ preventScroll: true });
     }
   }, [expanded]);
-  const [visible, setVisible] = useState(false);
-  const card = useRef<HTMLElement>(null);
-  // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- Track the card's viewport intersection so distant cards can release their live subscriptions.
-  useEffect(() => {
-    if (!card.current) return;
-    const observer = new IntersectionObserver(
-      ([entry]) => setVisible(entry?.isIntersecting === true),
-      { rootMargin: "150px" },
-    );
-    observer.observe(card.current);
-    return () => observer.disconnect();
-  }, []);
-  const active = visible || expanded;
+  // Retain expanded content while scrolling to keep row heights stable.
+  const active = rowExpanded || expanded || selected;
   const detail = useEnvironmentThread(
     active ? ref.environmentId : null,
     active ? ref.threadId : null,
@@ -361,30 +341,24 @@ function TaskCard({
     inFlight.current = false;
     setBusy(false);
   }
-  const state = category(thread);
+  const state = status === "running" ? "progress" : status;
   return (
-    <article ref={card} className="feed-card" data-state={state} data-selected={selected}>
-      <div className="feed-byline">
-        <Bot size={16} aria-hidden="true" />
-        <strong>{thread.providerInstanceId}</strong>
-        <span>·</span>
-        <span>{project}</span>
-        <time dateTime={thread.updatedAt}>
-          {new Date(thread.updatedAt).toLocaleTimeString([], {
-            hour: "numeric",
-            minute: "2-digit",
-          })}
-        </time>
-      </div>
-      <h2>{thread.title}</h2>
-      <div className="feed-context">
-        <span className="feed-state">{messagesForLocale(feedFilters[state])}</span>
-        {thread.branch && (
-          <span>
-            <GitBranch size={12} /> {thread.branch}
-          </span>
-        )}
-      </div>
+    <CompactTaskRow
+      title={thread.title}
+      project={project}
+      provider={provider?.displayName ?? providerId}
+      branch={thread.branch}
+      status={messagesForLocale(feedFilters[state])}
+      state={state}
+      updatedAt={thread.updatedAt}
+      fileCount={branch ? files.length : undefined}
+      selected={selected}
+      open={rowExpanded || expanded}
+      onOpenChange={(next) => {
+        setAgentRowExpanded(draftKey, next);
+        if (!next) setExpanded(false);
+      }}
+    >
       {summary && <p className="feed-summary">{summary}</p>}
       {active && files.length > 0 && (
         <Link
@@ -569,17 +543,18 @@ function TaskCard({
           </div>
         </div>
       </div>
-    </article>
+    </CompactTaskRow>
   );
 }
 
 export default function AgentFeed() {
   const gt = useGT();
-  const messagesForLocale = useMessages();
   const [review, setReview] = useState<{ key: string; text: string } | null>(null);
   const agents = useAgentRows();
-  const [filter, setFilter] = useState<FeedFilter>("all");
-  const [limit, setLimit] = useState(20);
+  const { filter, query, listLimit: limit } = useWorkspaceViewStore((state) => state.agents);
+  const { setAgentFilter, setAgentQuery, setAgentLimit } = useWorkspaceViewStore(
+    (state) => state.actions,
+  );
   const navigate = useNavigate();
   // During navigation the URL can advance before the route commits. Keep the
   // thread and panel from the same match through the closing animation.
@@ -603,23 +578,21 @@ export default function AgentFeed() {
   const { active, durationMs } = usePanelAnimationSettings();
   const { present, value } = usePanelPresence(!!target, selection, active, "feed", durationMs);
   const rows = agents
-    .filter(
-      ({ thread }) => thread.latestRun || thread.hasPendingApprovals || thread.hasPendingUserInput,
-    )
+    .filter(({ status }) => status !== "done")
     .sort(
       (a, b) =>
-        Number(category(b.thread) === "attention") - Number(category(a.thread) === "attention") ||
+        Number(b.status === "attention") - Number(a.status === "attention") ||
         b.thread.updatedAt.localeCompare(a.thread.updatedAt),
     );
-  const filtered = rows.filter(({ thread }) => filter === "all" || category(thread) === filter);
+  const filtered = filterWorkspaceRows(rows, "", filter === "progress" ? "running" : filter, query);
   const closeButton = useRef<HTMLButtonElement>(null);
   const trigger = useRef<HTMLElement | null>(null);
   const open = !!target;
-  const scroller = useRef<HTMLElement>(null);
+  const scroller = useRememberedWorkspaceScroll<HTMLElement>("agents:list", `${filter}:${query}`);
   const anchor = useRef<{ card: HTMLElement; top: number; left: number } | null>(null);
   const wasOpen = useRef(false);
   function remember(element: HTMLElement | null) {
-    const card = element?.closest<HTMLElement>(".feed-card");
+    const card = element?.closest<HTMLElement>(".feed-task-row");
     if (!card || !element) return;
     trigger.current = element;
     const rect = card.getBoundingClientRect();
@@ -637,7 +610,7 @@ export default function AgentFeed() {
     let anim: Animation | undefined;
     if (origin?.card.isConnected && scroll) {
       const rect = origin.card.getBoundingClientRect();
-      scroll.scrollTop += rect.top - origin.top;
+      scroll.scrollBy({ top: rect.top - origin.top });
       const dx = origin.left - rect.left;
       if (active && Math.abs(dx) > 1)
         anim = scroll.firstElementChild?.animate(
@@ -664,6 +637,7 @@ export default function AgentFeed() {
     >
       <section
         ref={scroller}
+        data-workspace-scroller="agents:list"
         className="feed-scroll"
         aria-label={gt("Task feed")}
         onBlurCapture={(event) => {
@@ -676,42 +650,44 @@ export default function AgentFeed() {
         }}
       >
         <div data-workspace-content="" className="feed-stream">
-          <nav className="feed-filters" aria-label={gt("Filter activity")}>
-            {(["all", "attention", "review", "progress"] as const).map((name) => (
-              <button
-                type="button"
-                key={name}
-                aria-pressed={filter === name}
-                onClick={() => {
-                  setFilter(name);
-                  setLimit(20);
-                }}
-              >
-                {messagesForLocale(feedFilters[name])}
-              </button>
-            ))}
-          </nav>
-          {filtered.slice(0, limit).map(({ key, thread, project }) => (
-            <TaskCard
-              key={key}
-              thread={thread}
-              selected={selectedKey === key}
-              onInspect={remember}
-              onReview={(thread, text) => {
-                const ref = scopeThreadRef(thread.environmentId, thread.id);
-                remember(
-                  document.activeElement instanceof HTMLElement ? document.activeElement : null,
-                );
-                setReview({ key: scopedThreadKey(ref), text });
-                void navigate({
-                  to: "/feed/$environmentId/$threadId",
-                  params: buildThreadRouteParams(ref),
-                  search: { panel: "changes" },
-                });
-              }}
-              project={project.title}
-            />
-          ))}
+          <AgentWorkspaceHeader
+            filter={filter}
+            counts={{
+              all: rows.length,
+              attention: rows.filter(({ status }) => status === "attention").length,
+              review: rows.filter(({ status }) => status === "review").length,
+              progress: rows.filter(({ status }) => status === "running").length,
+            }}
+            onFilter={setAgentFilter}
+            query={query}
+            onQuery={setAgentQuery}
+          />
+          {filtered.length > 0 && (
+            <div className="feed-task-list">
+              {filtered.slice(0, limit).map(({ key, thread, project, status }) => (
+                <TaskCard
+                  key={key}
+                  thread={thread}
+                  status={status}
+                  selected={selectedKey === key}
+                  onInspect={remember}
+                  onReview={(thread, text) => {
+                    const ref = scopeThreadRef(thread.environmentId, thread.id);
+                    remember(
+                      document.activeElement instanceof HTMLElement ? document.activeElement : null,
+                    );
+                    setReview({ key: scopedThreadKey(ref), text });
+                    void navigate({
+                      to: "/feed/$environmentId/$threadId",
+                      params: buildThreadRouteParams(ref),
+                      search: { panel: "changes" },
+                    });
+                  }}
+                  project={project.title}
+                />
+              ))}
+            </div>
+          )}
           {!filtered.length && (
             <div className="feed-empty">
               <CheckCheck />
@@ -724,7 +700,7 @@ export default function AgentFeed() {
             </div>
           )}
           {filtered.length > limit && (
-            <Button variant="outline" onClick={() => setLimit(limit + 20)}>
+            <Button variant="outline" onClick={() => setAgentLimit("listLimit", limit + 20)}>
               <T>Show more</T>
             </Button>
           )}

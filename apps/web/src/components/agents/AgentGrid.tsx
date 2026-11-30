@@ -3,7 +3,6 @@ import { scopeThreadRef } from "@t3tools/client-runtime/environment";
 import { Link } from "@tanstack/react-router";
 import { T, useGT } from "gt-react";
 import { BotIcon, GitBranchIcon, PlusIcon, SearchIcon } from "lucide-react";
-import { useState } from "react";
 
 import { useNowMinute } from "../../hooks/useNowMinute";
 import { useMediaQuery } from "../../hooks/useMediaQuery";
@@ -14,13 +13,15 @@ import { buildThreadRouteParams } from "../../threadRoutes";
 import { ProviderInstanceIcon } from "../chat/ProviderInstanceIcon";
 import { sidebarProviderEntriesAtom } from "../sidebar/providerEntries";
 import { Button } from "../ui/button";
-import { Input } from "../ui/input";
 import {
   filterWorkspaceRows,
   type WorkspaceRow,
   type WorkspaceStatus,
 } from "../workspaces/workspaceOverview.logic";
 import { useAgentRows } from "./useAgentRows";
+import { AgentWorkspaceHeader } from "./AgentWorkspaceHeader";
+import { useWorkspaceViewStore } from "../../workspaceViewStore";
+import { useRememberedWorkspaceScroll } from "../../hooks/useRememberedWorkspaceScroll";
 
 const statusColors: Record<WorkspaceStatus, string> = {
   attention: "bg-warning",
@@ -51,7 +52,7 @@ function AgentCard({ row, compact }: { readonly row: WorkspaceRow; readonly comp
   const connected = live.has(thread.environmentId);
   const labels: Record<WorkspaceStatus, string> = {
     attention: gt("Needs you"),
-    running: gt("Running"),
+    running: gt("In progress"),
     review: gt("Ready to review"),
     idle: gt("Idle"),
     done: gt("Done"),
@@ -71,7 +72,7 @@ function AgentCard({ row, compact }: { readonly row: WorkspaceRow; readonly comp
         data-density="compact"
         data-workspace-glass=""
         aria-label={`${thread.title} · ${project.title} · ${provider?.displayName ?? instanceId} · ${connected ? labels[status] : gt("Reconnecting")}`}
-        className="flex min-h-16 min-w-0 flex-col justify-between gap-1 rounded-2xl border border-border/60 p-3 text-foreground shadow-xs outline-none transition-colors duration-150 hover:border-border hover:bg-card focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring motion-reduce:transition-none"
+        className="flex min-h-16 min-w-0 flex-col justify-between gap-1 rounded-2xl border border-border/60 p-3 text-foreground shadow-xs outline-none transition-colors duration-(--duration-micro) hover:border-border hover:bg-card focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring motion-reduce:transition-none"
       >
         <div className="flex min-w-0 items-center gap-2">
           <span className="flex size-5 shrink-0 items-center justify-center">
@@ -108,7 +109,7 @@ function AgentCard({ row, compact }: { readonly row: WorkspaceRow; readonly comp
       data-agent-card=""
       data-status={status}
       data-workspace-glass=""
-      className="group flex min-h-44 min-w-0 flex-col rounded-2xl border border-border/60 p-4 text-foreground shadow-xs outline-none transition-colors duration-150 hover:border-border hover:bg-card focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring motion-reduce:transition-none sm:min-h-48 sm:p-5"
+      className="group flex min-h-44 min-w-0 flex-col rounded-2xl border border-border/60 p-4 text-foreground shadow-xs outline-none transition-colors duration-(--duration-micro) hover:border-border hover:bg-card focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring motion-reduce:transition-none sm:min-h-48 sm:p-5"
     >
       <div className="flex min-w-0 items-center gap-2">
         <span className="flex size-7 shrink-0 items-center justify-center rounded-lg border border-border/60 bg-background/70">
@@ -153,66 +154,32 @@ export default function AgentGrid() {
   const gt = useGT();
   const allRows = useAgentRows().filter((row) => row.status !== "done");
   const bootstrapped = useAllEnvironmentShellsBootstrapped();
-  const [filter, setFilter] = useState<"all" | "attention" | "running" | "review">("all");
-  const [query, setQuery] = useState("");
-  const [limit, setLimit] = useState(12);
+  const { filter, query, gridLimit: limit } = useWorkspaceViewStore((state) => state.agents);
+  const { setAgentFilter, setAgentQuery, setAgentLimit } = useWorkspaceViewStore(
+    (state) => state.actions,
+  );
+  const scroller = useRememberedWorkspaceScroll("agents:grid", `${filter}:${query}`);
   const mobile = useMediaQuery("max-md");
-  const rows = filterWorkspaceRows(allRows, "", filter, query);
-  const labels = {
-    all: gt("All"),
-    attention: gt("Needs you"),
-    running: gt("Running"),
-    review: gt("Ready to review"),
-  };
+  const rows = filterWorkspaceRows(allRows, "", filter === "progress" ? "running" : filter, query);
   return (
-    <div className="scrollbar-gutter-both min-h-0 flex-1 overflow-y-auto overscroll-y-contain">
+    <div
+      ref={scroller}
+      data-workspace-scroller="agents:grid"
+      className="scrollbar-gutter-both min-h-0 flex-1 overflow-y-auto overscroll-y-contain"
+    >
       <div data-workspace-content="" className="mx-auto w-full max-w-6xl px-4 py-6 sm:px-8 sm:py-8">
-        <div className="flex flex-wrap items-end justify-between gap-4">
-          <div>
-            <h1 data-workspace-title="">
-              <T>Your crew</T>
-            </h1>
-          </div>
-          <div className="w-full sm:w-64">
-            <Input
-              type="search"
-              surface="solid"
-              aria-label={gt("Search agents")}
-              placeholder={gt("Search agents")}
-              value={query}
-              onChange={(event) => {
-                setQuery(event.target.value);
-                setLimit(12);
-              }}
-            />
-          </div>
-        </div>
-        <div
-          data-workspace-glass=""
-          role="group"
-          aria-label={gt("Filter by status")}
-          className="my-4 flex w-fit max-w-full gap-1 overflow-x-auto overflow-y-hidden rounded-xl p-1 sm:my-6 sm:flex-wrap"
-        >
-          {(["all", "attention", "running", "review"] as const).map((status) => (
-            <Button
-              key={status}
-              size={mobile ? "xs" : "sm"}
-              variant={filter === status ? "secondary" : "ghost-muted"}
-              aria-pressed={filter === status}
-              onClick={() => {
-                setFilter(status);
-                setLimit(12);
-              }}
-            >
-              {mobile && status === "review" ? gt("Review") : labels[status]}{" "}
-              <span className="tabular-nums">
-                {status === "all"
-                  ? allRows.length
-                  : allRows.filter((row) => row.status === status).length}
-              </span>
-            </Button>
-          ))}
-        </div>
+        <AgentWorkspaceHeader
+          filter={filter}
+          counts={{
+            all: allRows.length,
+            attention: allRows.filter((row) => row.status === "attention").length,
+            review: allRows.filter((row) => row.status === "review").length,
+            progress: allRows.filter((row) => row.status === "running").length,
+          }}
+          onFilter={setAgentFilter}
+          query={query}
+          onQuery={setAgentQuery}
+        />
         {rows.length > 0 ? (
           <ul
             aria-label={gt("Agents")}
@@ -248,7 +215,10 @@ export default function AgentGrid() {
         )}
         {rows.length > limit ? (
           <div className="mt-6 flex justify-center">
-            <Button variant="outline" onClick={() => setLimit(limit + (mobile ? 12 : 24))}>
+            <Button
+              variant="outline"
+              onClick={() => setAgentLimit("gridLimit", limit + (mobile ? 12 : 24))}
+            >
               <T>Show more</T>
             </Button>
           </div>

@@ -1710,7 +1710,7 @@ export default function ChatView(props: ChatViewProps) {
   const backgroundThread = use(BackgroundThreadContext);
   useSkyWindowControls(
     threadPanelPopoverAnchorRef,
-    headerReservesNativeControls && !embedded && !backgroundThread && !rightPanelMaximized,
+    headerReservesNativeControls && !embedded && !rightPanelMaximized,
   );
   const scriptKeybindings =
     useAtomValue(serverEnvironment.configValueAtom(environmentId))?.keybindings ??

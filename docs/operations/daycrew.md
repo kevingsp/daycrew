@@ -4,13 +4,13 @@ Local Dev runs the source checkout and refreshes as you edit. Installed Windows 
 
 ## Save your work
 
-Daycrew automatically backs up source changes to GitHub after each completed chat reply. The checked-in `afterTurn` hook runs on the host after checkpointing, including when the client is closed. Each chat gets a `codex/backup-<area>-<title>-<id>` branch. These are source snapshots, not production releases: they preserve unfinished edits without changing the checkout's branch, HEAD, staging area, or files. Chats and local credentials stay local.
+New Daycrew chats use **Local** in the regular `pilot4-dev` checkout. Several chats can improve the same running Dev app before you commit a batch. UI changes refresh through Vite. Server changes need only a local server bundle refresh with `vp run --filter t3 build:bundle`; this does not build installers. Coordinate concurrent chats that edit the same files.
 
-Uploads retry twice if unavailable. A failed upload keeps a local Git backup and is retried on that chat's next completed reply. **Source & release status** shows each chat's backup branch and pending uploads. Remove `afterTurn` from `t3.json` to disable automatic backups. Worktrees created from an older commit need to sync the updated configuration first.
+Changes stay on disk, uncommitted, until you ask to save a batch. Automatic GitHub uploads and commits on settle are disabled. Local chat history and checkpoints stay available. Closing or settling a chat does not publish its source.
 
-Start a new task in a worktree from `origin/main`. Name its branch `codex/<area>-<task>-<id>`, using `ui` for shared interface work, `backend` for server work, or `windows`/`macos` for changes specific to that operating system.
+Use a separate worktree for an experiment or concurrent work that needs isolation. Its edits appear in that worktree's preview until brought into the regular checkout. Existing worktrees and chats are preserved. Optional task branches use `codex/<area>-<task>-<id>`, with `ui` for shared interface work and `windows`/`macos` for operating-system-specific changes.
 
-Use **Save & push changes** in the project's Actions menu, or run:
+When ready, ask the agent to review and commit the batch, use **Save & push changes** in the project's Actions menu, or run:
 
 ```sh
 vp run daycrew:save -- --message "feat(ui): improve workspace navigation"
@@ -18,13 +18,13 @@ vp run daycrew:save -- --message "feat(ui): improve workspace navigation"
 
 This checks, commits, and pushes source to the current branch. A failed check still allows a WIP checkpoint to be saved; fix it before merging into `main`. Edits made directly on `main` are saved on a new checkpoint branch. A repeated save does nothing when the branch is already saved. Chats, local settings, credentials, and Dev data are excluded.
 
-The manual action also runs when a worktree task is settled, once imported from `t3.json`. Agents are instructed to save and push completed source changes. Ordinary task pushes run source checks; automatic backup branches skip CI. Neither builds desktop installers.
+This action is manual. Agents leave changes local after each chat unless you ask them to commit or upload. Ordinary source pushes run checks and never build desktop installers.
 
 ## Integrate ready changes
 
-Merge checked task branches into `main` using the existing pull-request workflow. This can happen throughout development, independently of releases. Keep each task's purpose in its branch name and use its `area:*` label for release notes.
+A commit or PR can cover a batch of related chats; a PR for every chat is not required. If working on a task branch, integrate the ready batch into `main` independently of desktop releases.
 
-Use **Sync Dev from main** after integration, or `vp run daycrew:sync`. It fetches and fast-forwards a clean checkout. It stops if edits or divergent commits need review; it never resets or stashes them. Worktree changes appear in the primary Dev app after they are integrated and synced; a worktree's own Dev action can preview them earlier.
+Use **Sync Dev from main** after integration, or `vp run daycrew:sync`, from the regular local checkout to update the regular Dev app. It fetches and fast-forwards that chat's checkout. It stops if edits or divergent commits need review; it never resets or stashes them. A worktree's own Dev action can preview isolated changes earlier.
 
 Use **Source & release status** or `vp run daycrew:status` to see local edits and the commits on `main` waiting for the next installer release.
 
