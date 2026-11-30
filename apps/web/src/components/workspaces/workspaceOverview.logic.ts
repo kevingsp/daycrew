@@ -124,3 +124,21 @@ export function filterWorkspaceRows(
     return terms.every((term) => haystack.includes(term));
   });
 }
+
+export function filterAgentRows(
+  source: readonly WorkspaceRow[],
+  filter: "all" | "attention" | "review" | "progress",
+  query: string,
+) {
+  const queryRows = filterWorkspaceRows(source, "", "all", query);
+  const counts = { all: queryRows.length, attention: 0, progress: 0, review: 0 };
+  for (const row of queryRows) {
+    if (row.status === "attention" || row.status === "running" || row.status === "review") {
+      counts[row.status === "running" ? "progress" : row.status]++;
+    }
+  }
+  const statusFilter = filter === "progress" ? "running" : filter;
+  const rows =
+    statusFilter === "all" ? queryRows : queryRows.filter((row) => row.status === statusFilter);
+  return { rows, counts };
+}

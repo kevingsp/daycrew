@@ -1,10 +1,42 @@
 # Daycrew by NYShift
 
-A Windows workspace for directing coding agents, replying to tasks and reviewing changes alongside the feed. The current preview runs locally in a browser.
+A local workspace for directing coding agents, following their work, and reviewing changes. Daycrew brings a task feed, a crew grid, Git workspaces, and chat into one Windows and macOS desktop app.
 
-[Desktop handoff for Codex](docs/daycrew-desktop-handoff.md) · [Agent setup](packaging/daycrew/windows/AGENTS-SETUP.txt) · [Windows releases](https://github.com/kevingsp/daycrew/releases)
+[Desktop downloads](https://github.com/kevingsp/daycrew/releases) · [Local development and releases](docs/operations/daycrew.md) · [Provider setup](docs/user/install.md#providers)
 
-![Daycrew browser preview](docs/daycrew-ui.png)
+![Daycrew Dev in light mode, with the Fused Relay mark, pale sun horizon, eggshell navigation selection, and Agents grid](.github/readme/daycrew-agents-light.png)
+
+## One place for your crew
+
+- **Agents in List or Grid.** The same headline, search, status filters, and counts in both views: All, Needs you, Ready to review, and In progress. Search either view to find a task, project, branch, or linked issue.
+- **Reply and review in context.** Scan compact task rows with project, provider, area, and branch context. Expand a row for activity, inline replies, changed files, and linked pull requests.
+- **Workspaces across projects.** See sessions grouped by status, with their project, branch, provider, and pending requests. Use a local checkout for quick changes or an isolated Git worktree for parallel work.
+- **Your agents and subscriptions.** Connect Codex, Claude Code, Cursor, OpenCode, Grok, Pi, and other supported ACP providers. Local providers can run alongside cloud agents.
+- **Fused Relay appearance.** A sky that follows the day, light and dark appearances, translucent reading surfaces, and a curved horizon that identifies the Dev build. Light mode pairs warm eggshell with pale gold; dark mode keeps the midnight and goldenrod palette.
+- **Commit when ready.** Make and preview changes locally across several chats, then review and commit a batch. A PR for every chat is not required. Desktop installer builds are a separate release action.
+
+## Light and dark, one workspace
+
+List and Grid share the same status language and page hierarchy. The activity list keeps replies, changed files, and task details close to the conversation; the grid gives each agent its own card. Both follow the same Fused Relay palette.
+
+While the app stays open, Agents and Workspaces remember filters, searches, expanded results, and scroll positions. Settings opens over the current workspace, preserving its view and translucent header. Search fields, project pickers, and navigation selections share the same glass treatment, with reduced-motion and reduced-transparency preferences respected.
+
+![Daycrew Dev Agents grid in dark mode, with the original midnight and goldenrod horizon](.github/readme/daycrew-agents-dark.png)
+
+These screenshots show the local Dev preview, which can include changes ahead of the published desktop installers.
+
+## Desktop and development
+
+Get Windows x64, Apple Silicon Mac, and Intel Mac installers from [Daycrew releases](https://github.com/kevingsp/daycrew/releases). Install a new release to update an installed desktop app.
+
+For local work, see the [Daycrew development workflow](docs/operations/daycrew.md). Source edits refresh the Dev preview; saving source and building installers are separate steps. Chats, credentials, and machine settings stay local.
+
+## Built on T3 Code
+
+Daycrew is a fork of [T3 Code](https://github.com/pingdotgg/t3code), the open-source control plane for coding agents. The provider integrations, remote connections, and core orchestration come from that project. Its original documentation and installation options are retained below for reference.
+
+<details>
+<summary>Upstream T3 Code documentation</summary>
 
 ## Upstream T3 Code
 
@@ -116,3 +148,7 @@ We have limited review capacity. Small, focused fixes are the most likely to be 
 ## License
 
 [MIT](./LICENSE)
+
+</details>
+
+Daycrew and T3 Code are [MIT licensed](LICENSE).

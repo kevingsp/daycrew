@@ -12,6 +12,7 @@ import type { Project } from "../../types";
 import { DaycrewWorkspace } from "../DaycrewWorkspace";
 import { SidebarProvider } from "../ui/sidebar";
 import { WorkspaceOverview } from "./WorkspaceOverview";
+import { useWorkspaceViewStore } from "../../workspaceViewStore";
 
 const { newThread, shelfRead } = vi.hoisted(() => ({
   newThread: vi.fn(async () => {}),
@@ -104,6 +105,7 @@ const threads = [
 
 describe("Workspaces overview controls", () => {
   it("keeps filter controls readable over a bright sky in dark mode", async () => {
+    using _views = isolateViews();
     await page.viewport(1280, 900);
     using _minute = stubGlobal("__DAYCREW_SKY_MINUTE__", 720);
     const { appearanceMode } = getThemeSnapshot();
@@ -136,6 +138,7 @@ describe("Workspaces overview controls", () => {
   });
 
   it("filters across projects, searches linked context and opens the selected project draft", async () => {
+    using _views = isolateViews();
     await page.viewport(1280, 900);
     await using screen = await render(
       <SidebarProvider>
@@ -177,9 +180,27 @@ describe("Workspaces overview controls", () => {
       { environmentId: projects[1]!.environmentId, projectId: projects[1]!.id },
       { envMode: "worktree" },
     );
+    await userEvent.click(screen.getByRole("combobox", { name: "Project", exact: true }));
+    await userEvent.click(page.getByRole("option", { name: "Daycrew", exact: true }));
+    await screen.rerender(<div />);
+    await screen.rerender(
+      <SidebarProvider>
+        <WorkspaceOverview />
+      </SidebarProvider>,
+    );
+    await expect
+      .element(screen.getByRole("searchbox", { name: "Search sessions" }))
+      .toHaveValue("DC-42");
+    await expect
+      .element(screen.getByRole("combobox", { name: "Project", exact: true }))
+      .toHaveTextContent("Daycrew");
+    await expect
+      .element(screen.getByRole("link", { name: "Review navigation", exact: true }))
+      .toBeVisible();
   });
 
   it("includes unloaded settled work in counts and expands Done when its count is selected", async () => {
+    using _views = isolateViews();
     await using screen = await render(
       <SidebarProvider>
         <WorkspaceOverview />
@@ -213,6 +234,7 @@ describe("Workspaces overview controls", () => {
   });
 
   it("can search more history when no loaded session matches", async () => {
+    using _views = isolateViews();
     await using screen = await render(
       <SidebarProvider>
         <WorkspaceOverview />
@@ -229,3 +251,9 @@ describe("Workspaces overview controls", () => {
     expect(shelfRead.mock.lastCall?.[0].expanded).toBe(true);
   });
 });
+
+function isolateViews() {
+  const previous = useWorkspaceViewStore.getState();
+  useWorkspaceViewStore.setState(useWorkspaceViewStore.getInitialState(), true);
+  return { [Symbol.dispose]: () => useWorkspaceViewStore.setState(previous, true) };
+}

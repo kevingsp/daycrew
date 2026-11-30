@@ -1355,8 +1355,8 @@ const SidebarThreadRow = memo(function SidebarThreadRow(props: SidebarThreadRowP
                   multiline
                     ? "flex flex-col justify-center px-(--sidebar-row-content-inset) py-1.5"
                     : "flex h-9 items-center gap-2 px-(--sidebar-row-content-inset)",
-                  // Lines titles up with the folder name, past its chevron and icon.
-                  inFolder && "ps-9",
+                  // Align thread titles with their project's label.
+                  inFolder && "ps-8",
                 )}
                 onClick={handleClick}
                 onDoubleClick={handleDoubleClick}
@@ -1366,7 +1366,7 @@ const SidebarThreadRow = memo(function SidebarThreadRow(props: SidebarThreadRowP
             }
           >
             {/* `contents` keeps one-line rows a single flex row. */}
-            <div className={multiline ? "flex h-6 min-w-0 items-center gap-2.5" : "contents"}>
+            <div className={multiline ? "flex h-6 min-w-0 items-center gap-2" : "contents"}>
               {inFolder ? null : (
                 <span
                   className={cn(

@@ -38,9 +38,11 @@ export async function checkDaycrewFeed(
 ) {
   await page.waitForFunction((expected) => window.innerWidth === expected, width);
   const card = page
-    .locator(".feed-card")
+    .locator(".feed-task-row")
     .filter({ has: page.getByRole("heading", { name: title, exact: true }) });
   await card.waitFor();
+  const disclosure = card.getByRole("button", { name: title, exact: true });
+  if ((await disclosure.getAttribute("aria-expanded")) === "false") await disclosure.click();
   const replies = card.getByRole("button", { name: "Reply", exact: true });
   const composer = card.getByRole("textbox", { name: "Reply to " + title });
   const review = card.getByRole("link", { name: "Review diff", exact: true });

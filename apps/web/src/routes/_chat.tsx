@@ -1,4 +1,4 @@
-import { Outlet, createFileRoute, redirect, useRouterState } from "@tanstack/react-router";
+import { Outlet, createFileRoute, redirect } from "@tanstack/react-router";
 
 import { lazy, Suspense } from "react";
 
@@ -6,33 +6,43 @@ import { ThreadRouteView } from "../components/ThreadRouteView";
 import { GlobalVoiceInputIndicator } from "../components/chat/GlobalVoiceInputIndicator";
 import { isAppModalPage } from "../components/sidebar/mainAppLocation";
 import { SidebarInset } from "../components/ui/sidebar";
+import { WorkspacePageHeader } from "../components/WorkspacePageHeader";
+import { isElectron } from "../env";
 import { resolveThreadRouteTarget } from "../threadRoutes";
 import { retainThreadFindForRoute } from "../components/chat/threadFindStore";
 import { ThreadLinkPrompt } from "../components/promptLinks/ThreadLinkPrompt";
 import { useShownThreadRouteTarget } from "../hooks/useShownThreadRouteTarget";
+import { WorkspacePageLoading } from "../components/WorkspacePageLoading";
 
 const AgentsPage = lazy(() => import("../components/agents/AgentsPage"));
+const WorkspaceOverview = lazy(() =>
+  import("../components/workspaces/WorkspaceOverview").then((module) => ({
+    default: module.WorkspaceOverview,
+  })),
+);
 
 function ChatRouteLayout() {
   // Render both routes here so draft promotion keeps the same ChatView mounted.
-  const { shownTarget, modalOpen } = useShownThreadRouteTarget();
-  const pathname = useRouterState({ select: (state) => state.location.pathname });
-  const feed = /^\/feed(?:\/|$)/.test(pathname);
-  if (feed)
-    return (
-      <Suspense fallback={null}>
-        <AgentsPage />
-      </Suspense>
-    );
+  const { shownTarget, shownPage, modalOpen } = useShownThreadRouteTarget();
   return (
     <>
-      {shownTarget?.kind === "server" && !modalOpen ? (
+      {!shownPage && shownTarget?.kind === "server" && !modalOpen ? (
         <ThreadLinkPrompt threadRef={shownTarget.threadRef} />
       ) : null}
-      {shownTarget ? (
+      {shownPage ? (
+        <Suspense fallback={<WorkspacePageLoading />}>
+          {shownPage === "workspaces" ? (
+            <WorkspaceOverview background={modalOpen} />
+          ) : (
+            <AgentsPage grid={shownPage === "agents-grid"} background={modalOpen} />
+          )}
+        </Suspense>
+      ) : shownTarget ? (
         <ThreadRouteView target={shownTarget} background={modalOpen} />
       ) : modalOpen ? (
-        <SidebarInset className="h-dvh" />
+        <SidebarInset data-sky-surface="modal" className="h-dvh">
+          <WorkspacePageHeader electron={isElectron} data-workspace-topbar="" />
+        </SidebarInset>
       ) : (
         <Outlet />
       )}

@@ -228,11 +228,12 @@ async function check() {
   const waiting = rail.locator('[data-attention="true"]');
   await waiting.nth(1).waitFor();
   NodeAssert.equal(await waiting.count(), 2);
-  const cards = page.locator(".feed-card");
+  const cards = page.locator(".feed-task-row");
   await cards.nth(19).waitFor();
   NodeAssert.equal(await cards.count(), 20);
   await page.getByRole("button", { name: "Show more" }).click();
   const deepCard = cards.nth(34);
+  await deepCard.getByRole("heading").getByRole("button").click();
   await deepCard.getByRole("button", { name: "Reply", exact: true }).click();
   const editor = deepCard.getByRole("textbox");
   await editor.fill("Return to this draft");
@@ -269,6 +270,7 @@ async function check() {
   const replies = card.getByRole("button", { name: "Reply", exact: true });
   const composer = card.getByRole("textbox");
   const send = card.getByRole("button", { name: "Send reply" });
+  await card.getByRole("button", { name: "Recovery target", exact: true }).click();
   await replies.click();
   await composer.fill("Count this");
   const view = page.getByRole("group", { name: "Agent view" });
