@@ -8,7 +8,7 @@ import * as NodeOS from "node:os";
 import * as NodePath from "node:path";
 import * as NodeSqlite from "node:sqlite";
 import { chromium } from "playwright-core";
-import { checkDaycrewFeed } from "./lib/check-daycrew-feed.ts";
+import { checkDaycrewFeed, waitForDaycrewFeedMotion } from "./lib/check-daycrew-feed.ts";
 
 const repo = NodePath.resolve(import.meta.dirname, "..");
 const cli = NodePath.join(repo, "apps/server/dist/bin.mjs");
@@ -237,23 +237,14 @@ async function check() {
   await deepCard.getByRole("button", { name: "Reply", exact: true }).click();
   const editor = deepCard.getByRole("textbox");
   await editor.fill("Return to this draft");
-  const settleFeed = () =>
-    page.locator(".feed-layout").evaluate((el) =>
-      Promise.all(
-        el
-          .getAnimations({ subtree: true })
-          .filter((a) => a.effect?.getTiming().iterations !== Infinity)
-          .map((a) => a.finished.catch(() => {})),
-      ).then(() => undefined),
-    );
-  await settleFeed();
+  await waitForDaycrewFeedMotion(page);
   const top = await editor.evaluate((el) => el.getBoundingClientRect().top);
   await rail.getByRole("link", { name: /Approval B/ }).click();
   await page.getByRole("button", { name: "Approve", exact: true }).click();
   await rail.getByRole("link", { name: /Approval B/ }).waitFor({ state: "detached" });
   await rail.getByRole("link", { name: /Approval A/ }).waitFor();
   await page.getByRole("button", { name: "Close details", exact: true }).click({ timeout: 5000 });
-  await settleFeed();
+  await waitForDaycrewFeedMotion(page);
   NodeAssert.equal(await editor.inputValue(), "Return to this draft");
   NodeAssert.ok(
     await editor.evaluate((el) => el === document.activeElement),

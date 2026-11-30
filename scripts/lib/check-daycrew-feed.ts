@@ -30,6 +30,24 @@ function summarize(frames: number[], keys: number[]) {
   };
 }
 
+export async function waitForDaycrewFeedMotion(page: Page) {
+  // An unmounted panel can leave an idle animation with a pending finished promise.
+  const settled = await page.waitForFunction(
+    () =>
+      !document
+        .querySelector(".feed-layout")
+        ?.getAnimations({ subtree: true })
+        .some(
+          (animation) =>
+            animation.playState === "running" &&
+            animation.effect?.getTiming().iterations !== Infinity,
+        ),
+    undefined,
+    { timeout: 5_000 },
+  );
+  await settled.dispose();
+}
+
 export async function checkDaycrewFeed(
   page: Page,
   width: number,
@@ -93,18 +111,9 @@ export async function checkDaycrewFeed(
       }
     }
   }
-  const settle = () =>
-    page.evaluate(() =>
-      Promise.all(
-        document
-          .getAnimations()
-          .filter((a) => a.effect?.getTiming().iterations !== Infinity)
-          .map((a) => a.finished.catch(() => {})),
-      ).then(() => undefined),
-    );
   async function toggleReplies() {
     await replies.click();
-    await settle();
+    await waitForDaycrewFeedMotion(page);
   }
   await measure("expandReplies", toggleReplies);
   await measure("typing", async () => {
@@ -115,7 +124,7 @@ export async function checkDaycrewFeed(
   await measure("openColumn", async () => {
     await review.click();
     await close.waitFor();
-    await settle();
+    await waitForDaycrewFeedMotion(page);
   });
   const after = await card.boundingBox();
   NodeAssert.ok(
@@ -127,7 +136,7 @@ export async function checkDaycrewFeed(
   });
   await measure("closeColumn", async () => {
     await close.click();
-    await settle();
+    await waitForDaycrewFeedMotion(page);
   });
   NodeAssert.equal(await review.evaluate((el) => el === document.activeElement), true);
   NodeAssert.equal(await composer.inputValue(), "Retained draft while columns move");
